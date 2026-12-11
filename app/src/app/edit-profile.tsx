@@ -65,7 +65,9 @@ export default function EditProfile() {
         </Pressable>
         <View style={styles.photoButtons}>
           <Pressable onPress={choosePhoto} hitSlop={6}>
-            <Text style={styles.link}>{busy === 'photo' ? 'Uploading…' : me.avatarUri ? 'Change photo' : 'Add photo'}</Text>
+            <Text style={styles.link}>
+              {busy === 'photo' ? 'Uploading…' : me.avatarUri ? 'Change photo' : 'Add photo'}
+            </Text>
           </Pressable>
           {me.avatarUri ? (
             <Pressable onPress={() => setPhoto(undefined)} hitSlop={6} disabled={!!busy}>
@@ -73,12 +75,10 @@ export default function EditProfile() {
             </Pressable>
           ) : null}
         </View>
-        {Platform.OS !== 'web' ? (
-          <Text style={styles.hint}>{"You'll be able to crop it to a square."}</Text>
-        ) : null}
+        {Platform.OS !== 'web' ? <Text style={styles.hint}>{"You'll be able to crop it to a square."}</Text> : null}
       </View>
 
-      <Field label="Name" value={name} onChangeText={setName} />
+      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" />
       <Field label="Bio" value={bio} onChangeText={setBio} multiline max={160} />
       <Button label={busy === 'save' ? 'Saving…' : 'Save'} onPress={save} disabled={bio.length > 160 || !!busy} />
     </ScrollView>

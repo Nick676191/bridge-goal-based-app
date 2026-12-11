@@ -100,6 +100,7 @@ export default function ForgotPassword() {
                   value={code}
                   onChangeText={(t) => setCode(t.replace(/\D/g, ''))}
                   keyboardType="number-pad"
+                  autoCapitalize="none"
                   textContentType="oneTimeCode"
                   autoComplete="one-time-code"
                   maxLength={10}
@@ -111,6 +112,7 @@ export default function ForgotPassword() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
+                autoCapitalize="none"
                 textContentType="newPassword"
                 autoComplete="new-password"
                 placeholder="at least 8 characters"

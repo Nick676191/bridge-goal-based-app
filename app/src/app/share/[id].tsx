@@ -1,5 +1,5 @@
 // Share a goal. Two ways:
-//   1. Send to people on PYN: pick people, add a note; it arrives in their Messages.
+//   1. Send to people or groups on PYN: pick them, add a note; it arrives in Messages.
 //   2. Share outside PYN: the iPhone share sheet (Messages, copy link,
 //      AirDrop, other apps), with a ready-made message and link.
 
@@ -8,8 +8,8 @@ import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextIn
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '@/data/store';
-import { Avatar } from '@/components/Avatar';
-import { Button, Divider } from '@/components/ui';
+import { Avatar, GroupAvatar } from '@/components/Avatar';
+import { Button, Divider, TextBox } from '@/components/ui';
 import { shareText } from '@/lib/share';
 import { APP_NAME, colors, fonts, space } from '@/theme';
 
@@ -22,7 +22,8 @@ export default function ShareGoal() {
   const goal = store.goal(id);
   const [note, setNote] = useState('');
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]); // usernames
+  const [pickedGroups, setPickedGroups] = useState<string[]>([]); // group conversation ids
   const [sending, setSending] = useState(false);
 
   // People you're connected to (following or followers), excluding you and
@@ -32,7 +33,7 @@ export default function ShareGoal() {
     const following = store.meUser.following;
     const followers = store.followers(me).map((u) => u.username);
     const names = [...new Set([...following, ...followers])].filter(
-      (u) => u !== me && !store.state.blocked.includes(u)
+      (u) => u !== me && !store.state.blocked.includes(u),
     );
     return names.map((u) => store.user(u)).filter((u): u is NonNullable<typeof u> => !!u);
   }, [store]);
@@ -43,19 +44,33 @@ export default function ShareGoal() {
   const q = query.trim().toLowerCase();
   const shown = q ? people.filter((u) => u.name.toLowerCase().includes(q) || u.username.includes(q)) : people;
   const toggle = (u: string) => setPicked((p) => (p.includes(u) ? p.filter((x) => x !== u) : [...p, u]));
+  const toggleGroup = (g: string) => setPickedGroups((p) => (p.includes(g) ? p.filter((x) => x !== g) : [...p, g]));
+  // Your groups, newest activity first, filtered by the search too.
+  const groups = store.inbox
+    .map((x) => x.conversation)
+    .filter((c) => c.isGroup)
+    .filter((c) => !q || store.conversationTitle(c).toLowerCase().includes(q));
+  const count = picked.length + pickedGroups.length;
 
-  // Sends the goal (and your note) as a message to each person picked.
+  // Sends the goal (and your note) to each person picked (in your chat with
+  // them) and to each group picked.
   const sendInApp = async () => {
     if (sending) return;
     setSending(true);
     try {
-      await store.sendMessage(picked, note, goal.id);
+      await store.shareGoal(goal.id, note, picked, pickedGroups);
     } catch (e) {
       setSending(false);
       notify('Not sent', `${(e as Error).message}\n\nCheck your connection and try again.`);
       return;
     }
-    const names = picked.map((u) => store.user(u)?.name.split(' ')[0] ?? u);
+    const names = [
+      ...picked.map((u) => store.user(u)?.name.split(' ')[0] ?? u),
+      ...pickedGroups.map((g) => {
+        const c = store.conversation(g);
+        return c ? store.conversationTitle(c) : 'your group';
+      }),
+    ];
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
     notify('Sent', `It's in your messages with ${list}.`);
     router.back();
@@ -71,7 +86,7 @@ export default function ShareGoal() {
         <Text style={styles.previewSubject}>{goal.subject}</Text>
       </View>
 
-      <TextInput
+      <TextBox
         value={note}
         onChangeText={setNote}
         placeholder="Add a note (optional)"
@@ -82,13 +97,13 @@ export default function ShareGoal() {
         accessibilityLabel="Note to include"
       />
 
-      <Text style={styles.heading}>Send to people on {APP_NAME}</Text>
+      <Text style={styles.heading}>Send in {APP_NAME} messages</Text>
       <View style={styles.search}>
         <Ionicons name="search" size={16} color={colors.muted} />
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search people you follow"
+          placeholder="Search people and groups"
           placeholderTextColor={colors.muted}
           style={styles.searchInput}
           autoCapitalize="none"
@@ -96,7 +111,41 @@ export default function ShareGoal() {
         />
       </View>
       <View style={styles.list}>
-        {shown.length === 0 && <Text style={styles.none}>No one matches. Follow people from Explore to share with them.</Text>}
+        {shown.length === 0 && groups.length === 0 && (
+          <Text style={styles.none}>No one matches. Follow people from Explore to share with them.</Text>
+        )}
+        {groups.map((c, i) => {
+          const on = pickedGroups.includes(c.id);
+          const members = c.members
+            .filter((u) => u !== store.state.me)
+            .map((u) => store.user(u))
+            .filter((u): u is NonNullable<typeof u> => !!u);
+          return (
+            <View key={c.id}>
+              {i > 0 && <Divider />}
+              <Pressable
+                onPress={() => toggleGroup(c.id)}
+                style={styles.person}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+              >
+                <GroupAvatar people={members.map((u) => ({ name: u.name, uri: u.avatarUri }))} size={36} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.personName} numberOfLines={1}>
+                    {store.conversationTitle(c)}
+                  </Text>
+                  <Text style={styles.personHandle}>Group, {c.members.length} people</Text>
+                </View>
+                <Ionicons
+                  name={on ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={24}
+                  color={on ? colors.lane : colors.hairline}
+                />
+              </Pressable>
+            </View>
+          );
+        })}
+        {groups.length > 0 && shown.length > 0 && <Divider />}
         {shown.map((u, i) => {
           const on = picked.includes(u.username);
           return (
@@ -127,12 +176,12 @@ export default function ShareGoal() {
         label={
           sending
             ? 'Sending…'
-            : picked.length
-              ? `Send to ${picked.length} ${picked.length === 1 ? 'person' : 'people'}`
-              : 'Pick people to send to'
+            : count
+              ? `Send to ${count} ${count === 1 ? (pickedGroups.length ? 'chat' : 'person') : 'chats'}`
+              : 'Pick people or groups to send to'
         }
         onPress={sendInApp}
-        disabled={picked.length === 0 || sending}
+        disabled={count === 0 || sending}
       />
 
       {/* Everything outside the app goes through the iPhone share sheet,
@@ -194,7 +243,13 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 15, color: colors.ink, paddingVertical: space.sm },
   list: { borderWidth: 1, borderColor: colors.hairline, borderRadius: 4 },
   none: { padding: space.md, fontSize: 14, color: colors.muted },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: 10 },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+  },
   personName: { fontSize: 15, fontWeight: '700', color: colors.ink },
   personHandle: { fontSize: 13, color: colors.muted },
   more: {

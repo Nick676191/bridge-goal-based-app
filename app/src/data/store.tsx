@@ -15,7 +15,19 @@ import { ActivityIndicator, Platform, Alert, View } from 'react-native';
 import * as api from './api';
 import { supabase } from '@/lib/supabase';
 import { colors } from '@/theme';
-import { CATEGORIES, type AppNotification, type Category, type Goal, type GoalStatus, type Message, type Reply, type Tip, type Update, type User } from './types';
+import {
+  CATEGORIES,
+  type AppNotification,
+  type Category,
+  type Goal,
+  type Conversation,
+  type GoalStatus,
+  type Message,
+  type Reply,
+  type Tip,
+  type Update,
+  type User,
+} from './types';
 
 type Settings = {
   dailyReminderCap: boolean; // at most one reminder a day across all goals
@@ -34,6 +46,7 @@ type State = {
   updates: Update[];
   replies: Reply[];
   notifications: AppNotification[];
+  conversations: Conversation[];
   messages: Message[];
   blocked: string[];
   interests: Category[];
@@ -61,7 +74,10 @@ type Action =
   | { type: 'addCategory'; name: string }
   | { type: 'addReply'; reply: Reply }
   | { type: 'addMessages'; messages: Message[] }
-  | { type: 'readConversation'; with: string }
+  | { type: 'readConversation'; id: string; at: number }
+  | { type: 'setConversation'; conversation: Conversation } // add or replace
+  | { type: 'removeConversation'; id: string }
+  | { type: 'setReaction'; messageId: string; emoji: string | null }
   | { type: 'toggleItemEncourage'; kind: 'tip' | 'update' | 'reply'; id: string }
   | { type: 'setAvatar'; uri: string | undefined };
 
@@ -78,6 +94,7 @@ const initialState: State = {
   updates: [],
   replies: [],
   notifications: [],
+  conversations: [],
   messages: [],
   blocked: [],
   interests: [],
@@ -113,6 +130,7 @@ function reducer(state: State, action: Action): State {
         updates: snapshot.updates,
         replies: snapshot.replies,
         notifications: snapshot.notifications,
+        conversations: snapshot.conversations,
         messages: snapshot.messages,
       };
     }
@@ -124,21 +142,21 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         goals: state.goals.map((g) =>
-          g.id === action.goalId ? { ...g, encouraged: toggle(g.encouraged, state.me) } : g
+          g.id === action.goalId ? { ...g, encouraged: toggle(g.encouraged, state.me) } : g,
         ),
       };
     case 'toggleCommit':
       return {
         ...state,
         goals: state.goals.map((g) =>
-          g.id === action.goalId ? { ...g, committed: toggle(g.committed, state.me) } : g
+          g.id === action.goalId ? { ...g, committed: toggle(g.committed, state.me) } : g,
         ),
       };
     case 'toggleFollow':
       return {
         ...state,
         users: state.users.map((u) =>
-          u.username === state.me ? { ...u, following: toggle(u.following, action.username) } : u
+          u.username === state.me ? { ...u, following: toggle(u.following, action.username) } : u,
         ),
       };
     case 'addGoal':
@@ -166,7 +184,7 @@ function reducer(state: State, action: Action): State {
         ...state,
         blocked: [...new Set([...state.blocked, action.username])],
         users: state.users.map((u) =>
-          u.username === state.me ? { ...u, following: u.following.filter((f) => f !== action.username) } : u
+          u.username === state.me ? { ...u, following: u.following.filter((f) => f !== action.username) } : u,
         ),
       };
     case 'unblock':
@@ -174,11 +192,7 @@ function reducer(state: State, action: Action): State {
     case 'updateProfile':
       return {
         ...state,
-        users: state.users.map((u) =>
-          u.username === state.me
-            ? { ...u, name: action.name, bio: action.bio }
-            : u
-        ),
+        users: state.users.map((u) => (u.username === state.me ? { ...u, name: action.name, bio: action.bio } : u)),
       };
     case 'setSetting':
       return { ...state, settings: { ...state.settings, [action.key]: action.value } };
@@ -190,11 +204,37 @@ function reducer(state: State, action: Action): State {
     case 'addMessages':
       return { ...state, messages: [...state.messages, ...action.messages] };
     case 'readConversation':
-      // Opening a conversation marks everything they sent you as read.
+      // Opening a conversation marks it read up to its newest message.
+      return {
+        ...state,
+        conversations: state.conversations.map((c) =>
+          c.id === action.id ? { ...c, lastRead: { ...c.lastRead, [state.me]: action.at } } : c,
+        ),
+      };
+    case 'setConversation': {
+      const others = state.conversations.filter((c) => c.id !== action.conversation.id);
+      return { ...state, conversations: [...others, action.conversation] };
+    }
+    case 'removeConversation':
+      return {
+        ...state,
+        conversations: state.conversations.filter((c) => c.id !== action.id),
+        messages: state.messages.filter((m) => m.conversationId !== action.id),
+      };
+    case 'setReaction':
+      // Your one reaction on a message: replaced, or removed when null.
       return {
         ...state,
         messages: state.messages.map((m) =>
-          m.from === action.with && m.to === state.me && !m.read ? { ...m, read: true } : m
+          m.id === action.messageId
+            ? {
+                ...m,
+                reactions: [
+                  ...m.reactions.filter((r) => r.user !== state.me),
+                  ...(action.emoji ? [{ user: state.me, emoji: action.emoji }] : []),
+                ],
+              }
+            : m,
         ),
       };
     case 'addReply':
@@ -231,48 +271,69 @@ function useStoreValue() {
       ...new Set([...CATEGORIES, ...state.goals.flatMap((g) => g.categories), ...state.customCategories]),
     ];
 
-    // Direct messages, grouped into one conversation per person. Blocked
-    // people's conversations are hidden. Newest conversation first.
-    const myMessages = state.messages.filter(
-      (m) => (m.from === state.me || m.to === state.me) && visible(m.from === state.me ? m.to : m.from)
+    // Direct messages. Conversations with someone you blocked are hidden
+    // (one-on-one), and in groups their messages are hidden.
+    const me = state.me;
+    const firstName = (username: string) => user(username)?.name.split(' ')[0] ?? username;
+    const messagesIn = (conversationId: string) =>
+      state.messages
+        .filter((m) => m.conversationId === conversationId && visible(m.from))
+        .sort((a, b) => a.createdAt - b.createdAt);
+    const myConversations = state.conversations.filter(
+      (c) => c.members.includes(me) && (c.isGroup || c.members.every(visible)),
     );
-    const byPerson = new Map<string, Message[]>();
-    for (const m of myMessages) {
-      const other = m.from === state.me ? m.to : m.from;
-      byPerson.set(other, [...(byPerson.get(other) ?? []), m]);
-    }
-    const conversations = [...byPerson.entries()]
-      .map(([withUser, list]) => {
-        const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+    // The inbox: newest first. One-on-one chats appear once they have a
+    // message; groups appear right away.
+    const inbox = myConversations
+      .map((conversation) => {
+        const list = messagesIn(conversation.id);
+        const last = list[list.length - 1] as Message | undefined;
+        const readAt = conversation.lastRead[me] ?? 0;
         return {
-          with: withUser,
-          last: sorted[sorted.length - 1],
-          unread: sorted.filter((m) => m.to === state.me && !m.read).length,
+          conversation,
+          last,
+          unread: list.filter((m) => m.from !== me && m.createdAt > readAt).length,
         };
       })
-      .sort((a, b) => b.last.createdAt - a.last.createdAt);
+      .filter((x) => x.last || x.conversation.isGroup)
+      .sort(
+        (a, b) => (b.last?.createdAt ?? b.conversation.createdAt) - (a.last?.createdAt ?? a.conversation.createdAt),
+      );
+
+    // What to call a conversation: the group's name, or the people in it.
+    const conversationTitle = (c: Conversation) => {
+      const others = c.members.filter((u) => u !== me);
+      if (!c.isGroup) return user(others[0])?.name ?? others[0] ?? 'Conversation';
+      if (c.name) return c.name;
+      const names = others.map(firstName);
+      if (names.length <= 3)
+        return names.length > 1
+          ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+          : (names[0] ?? 'Group');
+      return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
+    };
 
     return {
-      conversations,
-      // Every message between you and one person, oldest first.
-      messagesWith: (username: string) =>
-        myMessages
-          .filter((m) => m.from === username || m.to === username)
-          .sort((a, b) => a.createdAt - b.createdAt),
+      inbox,
+      myConversations,
+      conversation: (id: string) => myConversations.find((c) => c.id === id),
+      conversationTitle,
+      // Every message in a conversation, oldest first.
+      messagesIn,
+      // Your one-on-one chat with someone, if it exists yet.
+      directWith: (username: string) => myConversations.find((c) => !c.isGroup && c.members.includes(username)),
       // How many conversations have something you haven't read (for the badge).
-      unreadConversations: conversations.filter((c) => c.unread > 0).length,
+      unreadConversations: inbox.filter((c) => c.unread > 0).length,
       user,
       meUser,
       goal: (id: string) => state.goals.find((g) => g.id === id),
       visibleGoals: state.goals.filter((g) => visible(g.author)),
       tipsFor: (goalId: string) => state.tips.filter((t) => t.goalId === goalId && visible(t.author)),
-      updatesFor: (goalId: string) =>
-        state.updates.filter((u) => u.goalId === goalId && visible(u.author)),
+      updatesFor: (goalId: string) => state.updates.filter((u) => u.goalId === goalId && visible(u.author)),
       isFollowing: (username: string) => meUser.following.includes(username),
       followers: (username: string) => state.users.filter((u) => u.following.includes(username)),
       // Replies under one tip or update, oldest first so they read as a conversation.
-      repliesFor: (parentId: string) =>
-        state.replies.filter((r) => r.parentId === parentId && visible(r.author)),
+      repliesFor: (parentId: string) => state.replies.filter((r) => r.parentId === parentId && visible(r.author)),
       canPostUpdate: (g: Goal) => g.author === state.me || g.committed.includes(state.me),
       myNotifications: state.notifications.filter((n) => n.to === state.me),
       unreadCount: state.notifications.filter((n) => n.to === state.me && !n.read).length,
@@ -341,7 +402,9 @@ function useStoreValue() {
           } catch (e) {
             // The account exists; only loading failed. Say so, so nobody
             // tries to sign up again with the same email.
-            throw new Error(`Your account was created, but PYN couldn’t load it: ${(e as Error).message}. Try logging in.`);
+            throw new Error(
+              `Your account was created, but PYN couldn’t load it: ${(e as Error).message}. Try logging in.`,
+            );
           }
         }
         return loggedIn;
@@ -456,19 +519,121 @@ function useStoreValue() {
         }
       },
 
-      // Messages, including goals shared from the Share screen.
-      sendMessage: async (to: string[], text: string | undefined, goalId?: string) => {
-        const people = to.map((username) => ({ username, id: idOf[username] }));
-        dispatch({ type: 'addMessages', messages: await api.sendMessages(myId, me, people, text, goalId) });
+      // ─── Messages ───
+      // Returns the id of your one-on-one chat with someone, creating it on
+      // the first message.
+      openDirect: async (username: string) => {
+        const existing = state.conversations.find(
+          (c) => !c.isGroup && c.members.includes(me) && c.members.includes(username),
+        );
+        if (existing) return existing.id;
+        const id = await api.openDirectChat(idOf[username]);
+        dispatch({
+          type: 'setConversation',
+          conversation: { id, isGroup: false, members: [me, username], lastRead: {}, createdAt: Date.now() },
+        });
+        return id;
       },
 
-      readConversation: async (username: string) => {
-        dispatch({ type: 'readConversation', with: username });
+      createGroup: async (name: string, usernames: string[]) => {
+        const id = await api.createGroupChat(
+          name,
+          usernames.map((u) => idOf[u]),
+        );
+        dispatch({
+          type: 'setConversation',
+          conversation: {
+            id,
+            isGroup: true,
+            name: name.trim() || undefined,
+            members: [me, ...usernames],
+            lastRead: { [me]: Date.now() },
+            createdAt: Date.now(),
+          },
+        });
+        return id;
+      },
+
+      sendMessage: async (conversationId: string, text: string | undefined, goalId?: string) => {
+        const message = await api.sendMessage(myId, me, conversationId, text, goalId);
+        dispatch({ type: 'addMessages', messages: [message] });
+      },
+
+      // Shares a goal (with an optional note) to people, each in your
+      // one-on-one chat with them, and to groups.
+      shareGoal: async (goalId: string, note: string, people: string[], groupIds: string[]) => {
+        const targets = [...groupIds];
+        for (const username of people) {
+          const existing = state.conversations.find(
+            (c) => !c.isGroup && c.members.includes(me) && c.members.includes(username),
+          );
+          if (existing) targets.push(existing.id);
+          else {
+            const id = await api.openDirectChat(idOf[username]);
+            dispatch({
+              type: 'setConversation',
+              conversation: { id, isGroup: false, members: [me, username], lastRead: {}, createdAt: Date.now() },
+            });
+            targets.push(id);
+          }
+        }
+        const sent = await Promise.all(targets.map((id) => api.sendMessage(myId, me, id, note, goalId)));
+        dispatch({ type: 'addMessages', messages: sent });
+      },
+
+      // Marks a conversation read up to its newest message.
+      readConversation: async (conversationId: string) => {
+        const list = state.messages.filter((m) => m.conversationId === conversationId);
+        const newest = Math.max(0, ...list.map((m) => m.createdAt));
+        const c = state.conversations.find((x) => x.id === conversationId);
+        if (!c || !newest || (c.lastRead[me] ?? 0) >= newest) return;
+        // +1 millisecond: the database keeps finer time than the phone does.
+        const at = newest + 1;
+        dispatch({ type: 'readConversation', id: conversationId, at });
         try {
-          await api.markConversationRead(myId, idOf[username]);
+          await api.markConversationRead(myId, conversationId, at);
         } catch {
           // They'll show as unread again after a refresh; no alert needed.
         }
+      },
+
+      // React to a message. Picking the emoji you already used removes it.
+      react: async (messageId: string, emoji: string) => {
+        const before =
+          state.messages.find((m) => m.id === messageId)?.reactions.find((r) => r.user === me)?.emoji ?? null;
+        const next = before === emoji ? null : emoji;
+        dispatch({ type: 'setReaction', messageId, emoji: next });
+        try {
+          await api.setReaction(myId, messageId, next);
+        } catch (e) {
+          dispatch({ type: 'setReaction', messageId, emoji: before });
+          showError('Couldn’t save your reaction', (e as Error).message);
+        }
+      },
+
+      renameGroup: async (conversationId: string, name: string) => {
+        await api.renameGroup(conversationId, name);
+        const c = state.conversations.find((x) => x.id === conversationId);
+        if (c) dispatch({ type: 'setConversation', conversation: { ...c, name: name.trim() || undefined } });
+      },
+
+      addToGroup: async (conversationId: string, usernames: string[]) => {
+        await api.addGroupMembers(
+          conversationId,
+          usernames.map((u) => idOf[u]),
+        );
+        const c = state.conversations.find((x) => x.id === conversationId);
+        if (c) {
+          dispatch({
+            type: 'setConversation',
+            conversation: { ...c, members: [...new Set([...c.members, ...usernames])] },
+          });
+        }
+      },
+
+      leaveGroup: async (conversationId: string) => {
+        await api.leaveGroup(myId, conversationId);
+        dispatch({ type: 'removeConversation', id: conversationId });
       },
 
       saveProfile: async (name: string, bio: string) => {

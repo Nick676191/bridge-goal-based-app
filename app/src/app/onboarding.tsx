@@ -34,7 +34,11 @@ export default function Onboarding() {
   const emailOk = /^\S+@\S+\.\S+$/.test(email.trim());
   const canNext =
     !busy &&
-    (step === 1 ? handleOk && emailOk && password.length >= 8 : step === 2 ? name.trim().length > 0 : interests.length > 0);
+    (step === 1
+      ? handleOk && emailOk && password.length >= 8
+      : step === 2
+        ? name.trim().length > 0
+        : interests.length > 0);
 
   const next = async () => {
     setError('');
@@ -129,6 +133,7 @@ export default function Onboarding() {
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry
+                autoCapitalize="none"
                 textContentType="newPassword"
                 autoComplete="new-password"
                 placeholder="at least 8 characters"
@@ -139,7 +144,13 @@ export default function Onboarding() {
           {step === 2 && (
             <>
               <Text style={styles.title}>About you</Text>
-              <Field label="Name" value={name} onChangeText={setName} placeholder="How people will see you" />
+              <Field
+                label="Name"
+                value={name}
+                onChangeText={setName}
+                placeholder="How people will see you"
+                autoCapitalize="words"
+              />
               <Field
                 label="Bio (optional)"
                 value={bio}
@@ -166,7 +177,15 @@ export default function Onboarding() {
         </ScrollView>
         <View style={styles.footer}>
           <Button
-            label={busy ? (step === 3 ? 'Creating your account…' : 'Checking…') : step === 3 ? 'Write your first goal' : 'Continue'}
+            label={
+              busy
+                ? step === 3
+                  ? 'Creating your account…'
+                  : 'Checking…'
+                : step === 3
+                  ? 'Write your first goal'
+                  : 'Continue'
+            }
             onPress={next}
             disabled={!canNext}
           />
@@ -178,7 +197,13 @@ export default function Onboarding() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.paper },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+  },
   stepText: { fontSize: 14, fontWeight: '600', color: colors.muted },
   progress: { height: 3, backgroundColor: colors.hairline },
   progressFill: { height: 3, backgroundColor: colors.carolina },

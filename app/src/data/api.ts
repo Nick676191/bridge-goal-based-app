@@ -6,7 +6,20 @@
 // the app identifies them by username, so this file translates between the two.
 
 import { supabase } from '@/lib/supabase';
-import type { AppNotification, Category, Goal, GoalStatus, Media, Message, NotificationKind, Reply, Tip, Update, User } from './types';
+import type {
+  AppNotification,
+  Category,
+  Conversation,
+  Goal,
+  GoalStatus,
+  Media,
+  Message,
+  NotificationKind,
+  Reply,
+  Tip,
+  Update,
+  User,
+} from './types';
 
 // Rows as the database returns them (column names use snake_case).
 type ProfileRow = {
@@ -31,7 +44,14 @@ type FollowRow = { follower_id: string; followee_id: string };
 type PairRow = { goal_id: string; user_id: string }; // commitments, encouragements
 type TipRow = { id: string; goal_id: string; author_id: string; text: string; created_at: string };
 type UpdateRow = TipRow & { setback: boolean };
-type ReplyRow = { id: string; tip_id: string | null; update_id: string | null; author_id: string; text: string; created_at: string };
+type ReplyRow = {
+  id: string;
+  tip_id: string | null;
+  update_id: string | null;
+  author_id: string;
+  text: string;
+  created_at: string;
+};
 type StarRow = { item_kind: 'tip' | 'update' | 'reply'; item_id: string; user_id: string };
 type NotificationRow = {
   id: string;
@@ -43,13 +63,17 @@ type NotificationRow = {
 };
 type MessageRow = {
   id: string;
+  conversation_id: string;
   sender_id: string;
-  recipient_id: string;
   text: string | null;
   goal_id: string | null;
-  read: boolean;
   created_at: string;
 };
+type ConversationRow = { id: string; is_group: boolean; name: string | null; created_at: string };
+type MemberRow = { conversation_id: string; user_id: string; last_read_at: string };
+type ReactionRow = { message_id: string; user_id: string; emoji: string };
+
+const MESSAGE_COLUMNS = 'id, conversation_id, sender_id, text, goal_id, created_at';
 
 // Everything the app needs after you log in.
 export type Snapshot = {
@@ -62,6 +86,7 @@ export type Snapshot = {
   updates: Update[];
   replies: Reply[];
   notifications: AppNotification[];
+  conversations: Conversation[];
   messages: Message[];
   idOf: Record<string, string>; // username -> database id
 };
@@ -170,39 +195,64 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   const myId = sessionData.session?.user.id;
   if (!myId) return null;
 
-  const [profiles, goals, follows, commitments, encouragements, tips, updates, replies, stars, notifications, messages] =
-    await Promise.all([
-      supabase.from('profiles').select('id, username, name, bio, avatar_url, interests').limit(2000),
-      supabase
-        .from('goals')
-        .select('id, author_id, subject, body, categories, status, media, created_at')
-        .order('created_at', { ascending: false })
-        .limit(500),
-      supabase.from('follows').select('follower_id, followee_id').limit(10000),
-      supabase.from('commitments').select('goal_id, user_id').limit(10000),
-      supabase.from('encouragements').select('goal_id, user_id').limit(10000),
-      supabase.from('tips').select('id, goal_id, author_id, text, created_at').order('created_at').limit(5000),
-      supabase.from('updates').select('id, goal_id, author_id, text, setback, created_at').order('created_at').limit(5000),
-      supabase.from('replies').select('id, tip_id, update_id, author_id, text, created_at').order('created_at').limit(5000),
-      supabase.from('stars').select('item_kind, item_id, user_id').limit(20000),
-      // Only yours come back (row-level security), newest first.
-      supabase
-        .from('notifications')
-        .select('id, actor_id, kind, goal_id, read, created_at')
-        .order('created_at', { ascending: false })
-        .limit(200),
-      supabase
-        .from('messages')
-        .select('id, sender_id, recipient_id, text, goal_id, read, created_at')
-        .order('created_at')
-        .limit(3000),
-    ]);
+  const [
+    profiles,
+    goals,
+    follows,
+    commitments,
+    encouragements,
+    tips,
+    updates,
+    replies,
+    stars,
+    notifications,
+    conversations,
+    members,
+    messages,
+    reactions,
+  ] = await Promise.all([
+    supabase.from('profiles').select('id, username, name, bio, avatar_url, interests').limit(2000),
+    supabase
+      .from('goals')
+      .select('id, author_id, subject, body, categories, status, media, created_at')
+      .order('created_at', { ascending: false })
+      .limit(500),
+    supabase.from('follows').select('follower_id, followee_id').limit(10000),
+    supabase.from('commitments').select('goal_id, user_id').limit(10000),
+    supabase.from('encouragements').select('goal_id, user_id').limit(10000),
+    supabase.from('tips').select('id, goal_id, author_id, text, created_at').order('created_at').limit(5000),
+    supabase
+      .from('updates')
+      .select('id, goal_id, author_id, text, setback, created_at')
+      .order('created_at')
+      .limit(5000),
+    supabase
+      .from('replies')
+      .select('id, tip_id, update_id, author_id, text, created_at')
+      .order('created_at')
+      .limit(5000),
+    supabase.from('stars').select('item_kind, item_id, user_id').limit(20000),
+    // Only yours come back (row-level security), newest first.
+    supabase
+      .from('notifications')
+      .select('id, actor_id, kind, goal_id, read, created_at')
+      .order('created_at', { ascending: false })
+      .limit(200),
+    // Only conversations you're in come back, with their members,
+    // messages and reactions (row-level security).
+    supabase.from('conversations').select('id, is_group, name, created_at').limit(1000),
+    supabase.from('conversation_members').select('conversation_id, user_id, last_read_at').limit(10000),
+    supabase.from('messages').select(MESSAGE_COLUMNS).order('created_at').limit(5000),
+    supabase.from('message_reactions').select('message_id, user_id, emoji').limit(20000),
+  ]);
   const profileRows = check(profiles) as ProfileRow[];
   const goalRows = check(goals) as GoalRow[];
   const followRows = check(follows) as FollowRow[];
   const commitRows = check(commitments) as PairRow[];
   const encourageRows = check(encouragements) as PairRow[];
   const starRows = check(stars) as StarRow[];
+  const memberRows = check(members) as MemberRow[];
+  const reactionRows = check(reactions) as ReactionRow[];
 
   const usernameOf: Record<string, string> = {};
   const idOf: Record<string, string> = {};
@@ -217,9 +267,15 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
 
   // Who did something to which goal or item, as usernames.
   const namesFor = (rows: PairRow[], goalId: string) =>
-    rows.filter((r) => r.goal_id === goalId).map((r) => usernameOf[r.user_id]).filter(Boolean);
+    rows
+      .filter((r) => r.goal_id === goalId)
+      .map((r) => usernameOf[r.user_id])
+      .filter(Boolean);
   const starredBy = (kind: StarRow['item_kind'], id: string) =>
-    starRows.filter((r) => r.item_kind === kind && r.item_id === id).map((r) => usernameOf[r.user_id]).filter(Boolean);
+    starRows
+      .filter((r) => r.item_kind === kind && r.item_id === id)
+      .map((r) => usernameOf[r.user_id])
+      .filter(Boolean);
   const known = (id: string | null) => !!id && !!usernameOf[id];
 
   const users: User[] = profileRows.map((p) => ({
@@ -227,7 +283,10 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     name: p.name,
     bio: p.bio,
     avatarUri: p.avatar_url ?? undefined,
-    following: followRows.filter((f) => f.follower_id === p.id).map((f) => usernameOf[f.followee_id]).filter(Boolean),
+    following: followRows
+      .filter((f) => f.follower_id === p.id)
+      .map((f) => usernameOf[f.followee_id])
+      .filter(Boolean),
   }));
 
   return {
@@ -260,9 +319,25 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
       createdAt: time(n.created_at),
       read: n.read,
     })),
+    conversations: (check(conversations) as ConversationRow[]).map((c) => {
+      const rows = memberRows.filter((m) => m.conversation_id === c.id && known(m.user_id));
+      return {
+        id: c.id,
+        isGroup: c.is_group,
+        name: c.name ?? undefined,
+        members: rows.map((m) => usernameOf[m.user_id]),
+        lastRead: Object.fromEntries(rows.map((m) => [usernameOf[m.user_id], time(m.last_read_at)])),
+        createdAt: time(c.created_at),
+      };
+    }),
     messages: (check(messages) as MessageRow[])
-      .filter((m) => known(m.sender_id) && known(m.recipient_id))
-      .map((m) => toMessage(m, usernameOf[m.sender_id], usernameOf[m.recipient_id])),
+      .filter((m) => known(m.sender_id))
+      .map((m) => ({
+        ...toMessage(m, usernameOf[m.sender_id]),
+        reactions: reactionRows
+          .filter((r) => r.message_id === m.id && known(r.user_id))
+          .map((r) => ({ user: usernameOf[r.user_id], emoji: r.emoji })),
+      })),
     idOf,
   };
 }
@@ -299,14 +374,14 @@ const toReply = (r: ReplyRow, author: string): Reply => ({
   createdAt: time(r.created_at),
   encouraged: [],
 });
-const toMessage = (r: MessageRow, from: string, to: string): Message => ({
+const toMessage = (r: MessageRow, from: string): Message => ({
   id: r.id,
+  conversationId: r.conversation_id,
   from,
-  to,
   text: r.text ?? undefined,
   goalId: r.goal_id ?? undefined,
   createdAt: time(r.created_at),
-  read: r.read,
+  reactions: [],
 });
 
 // ─── Photos and videos ──────────────────────────────────────────────────────
@@ -316,7 +391,9 @@ const toMessage = (r: MessageRow, from: string, to: string): Message => ({
 async function upload(myId: string, localUri: string, kind: 'photo' | 'video') {
   // Already uploaded (an https link): nothing to do.
   if (/^https?:\/\//.test(localUri)) return localUri;
-  const ext = (localUri.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? (kind === 'video' ? 'mp4' : 'jpg')).toLowerCase();
+  const ext = (
+    localUri.split('?')[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? (kind === 'video' ? 'mp4' : 'jpg')
+  ).toLowerCase();
   const contentType =
     kind === 'video'
       ? ext === 'mov'
@@ -339,7 +416,7 @@ async function upload(myId: string, localUri: string, kind: 'photo' | 'video') {
 export async function createGoal(
   myId: string,
   me: string,
-  input: { subject: string; body: string; categories: Category[]; media: Media[] }
+  input: { subject: string; body: string; categories: Category[]; media: Media[] },
 ): Promise<Goal> {
   // Upload the photos and video first, then save the post with their links.
   const media: Media[] = [];
@@ -356,7 +433,7 @@ export async function createGoal(
         media,
       })
       .select('id, author_id, subject, body, categories, status, media, created_at')
-      .single()
+      .single(),
   ) as GoalRow;
   return toGoal(row, me);
 }
@@ -424,18 +501,24 @@ export async function createTip(myId: string, me: string, goalId: string, text: 
       .from('tips')
       .insert({ goal_id: goalId, author_id: myId, text: text.trim() })
       .select('id, goal_id, author_id, text, created_at')
-      .single()
+      .single(),
   ) as TipRow;
   return toTip(row, me);
 }
 
-export async function createUpdate(myId: string, me: string, goalId: string, text: string, setback: boolean): Promise<Update> {
+export async function createUpdate(
+  myId: string,
+  me: string,
+  goalId: string,
+  text: string,
+  setback: boolean,
+): Promise<Update> {
   const row = check(
     await supabase
       .from('updates')
       .insert({ goal_id: goalId, author_id: myId, text: text.trim(), setback })
       .select('id, goal_id, author_id, text, setback, created_at')
-      .single()
+      .single(),
   ) as UpdateRow;
   return toUpdate(row, me);
 }
@@ -446,14 +529,14 @@ export async function createReply(
   me: string,
   parentKind: 'tip' | 'update',
   parentId: string,
-  text: string
+  text: string,
 ): Promise<Reply> {
   const row = check(
     await supabase
       .from('replies')
       .insert({ [parentKind === 'tip' ? 'tip_id' : 'update_id']: parentId, author_id: myId, text: text.trim() })
       .select('id, tip_id, update_id, author_id, text, created_at')
-      .single()
+      .single(),
   ) as ReplyRow;
   return toReply(row, me);
 }
@@ -466,32 +549,70 @@ export async function markNotificationsRead(myId: string) {
 
 // ─── Messages ───────────────────────────────────────────────────────────────
 
-// Sends the same message to one or more people (several when sharing a goal).
-export async function sendMessages(
-  myId: string,
-  me: string,
-  to: { username: string; id: string }[],
-  text: string | undefined,
-  goalId: string | undefined
-): Promise<Message[]> {
-  const rows = check(
-    await supabase
-      .from('messages')
-      .insert(to.map((t) => ({ sender_id: myId, recipient_id: t.id, text: text?.trim() || null, goal_id: goalId ?? null })))
-      .select('id, sender_id, recipient_id, text, goal_id, read, created_at')
-  ) as MessageRow[];
-  const nameOf = Object.fromEntries(to.map((t) => [t.id, t.username]));
-  return rows.map((r) => toMessage(r, me, nameOf[r.recipient_id]));
+// Your one-on-one chat with someone; the database creates it the first time.
+export async function openDirectChat(otherId: string) {
+  return check(await supabase.rpc('open_direct_chat', { other: otherId })) as string;
 }
 
-// Marks everything someone sent you as read (when you open the conversation).
-export async function markConversationRead(myId: string, otherId: string) {
+// Starts a group with you and the people given (at least two others).
+export async function createGroupChat(name: string, memberIds: string[]) {
+  return check(await supabase.rpc('create_group_chat', { group_name: name.trim(), member_ids: memberIds })) as string;
+}
+
+export async function addGroupMembers(conversationId: string, memberIds: string[]) {
+  check(await supabase.rpc('add_group_members', { conv: conversationId, member_ids: memberIds }));
+}
+
+export async function renameGroup(conversationId: string, name: string) {
   check(
     await supabase
-      .from('messages')
-      .update({ read: true })
-      .eq('recipient_id', myId)
-      .eq('sender_id', otherId)
-      .eq('read', false)
+      .from('conversations')
+      .update({ name: name.trim() || null })
+      .eq('id', conversationId),
   );
+}
+
+export async function leaveGroup(myId: string, conversationId: string) {
+  check(await supabase.from('conversation_members').delete().eq('conversation_id', conversationId).eq('user_id', myId));
+}
+
+export async function sendMessage(
+  myId: string,
+  me: string,
+  conversationId: string,
+  text: string | undefined,
+  goalId: string | undefined,
+): Promise<Message> {
+  const row = check(
+    await supabase
+      .from('messages')
+      .insert({ conversation_id: conversationId, sender_id: myId, text: text?.trim() || null, goal_id: goalId ?? null })
+      .select(MESSAGE_COLUMNS)
+      .single(),
+  ) as MessageRow;
+  return toMessage(row, me);
+}
+
+// Records that you've read the conversation up to `upTo` (a time).
+export async function markConversationRead(myId: string, conversationId: string, upTo: number) {
+  check(
+    await supabase
+      .from('conversation_members')
+      .update({ last_read_at: new Date(upTo).toISOString() })
+      .eq('conversation_id', conversationId)
+      .eq('user_id', myId),
+  );
+}
+
+// Sets your reaction on a message, or removes it when `emoji` is null.
+export async function setReaction(myId: string, messageId: string, emoji: string | null) {
+  if (emoji) {
+    check(
+      await supabase
+        .from('message_reactions')
+        .upsert({ message_id: messageId, user_id: myId, emoji }, { onConflict: 'message_id,user_id' }),
+    );
+  } else {
+    check(await supabase.from('message_reactions').delete().eq('message_id', messageId).eq('user_id', myId));
+  }
 }

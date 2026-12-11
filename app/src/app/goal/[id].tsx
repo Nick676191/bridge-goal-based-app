@@ -5,15 +5,7 @@
 // indented underneath. The author can also mark the goal achieved or dropped.
 
 import React, { useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardLift } from '@/lib/keyboard';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -24,7 +16,7 @@ import { EncourageButton } from '@/components/ActionBar';
 import { GoalCard } from '@/components/GoalCard';
 import { Avatar } from '@/components/Avatar';
 import { TabButton, confirm } from '@/components/ProfileView';
-import { Button, Chip, Divider, SetbackTag } from '@/components/ui';
+import { Button, Chip, Divider, SetbackTag, TextBox } from '@/components/ui';
 import { timeAgo } from '@/lib/format';
 import { colors, space } from '@/theme';
 
@@ -47,10 +39,7 @@ export default function GoalScreen() {
   const isOwner = goal.author === me;
   const authorFirst = store.user(goal.author)?.name.split(' ')[0] ?? goal.author;
   const canUpdate = store.canPostUpdate(goal);
-  const items =
-    tab === 'updates'
-      ? [...store.updatesFor(goal.id)].reverse()
-      : [...store.tipsFor(goal.id)].reverse();
+  const items = tab === 'updates' ? [...store.updatesFor(goal.id)].reverse() : [...store.tipsFor(goal.id)].reverse();
 
   // Saves the tip, update or reply. Your text stays in the box if it fails,
   // so you can try again.
@@ -80,7 +69,7 @@ export default function GoalScreen() {
 
   // Replying to a reply attaches to the same tip or update (one level deep).
   const startReply = (parentId: string, author: string) => {
-    const name = author === me ? 'yourself' : store.user(author)?.name.split(' ')[0] ?? author;
+    const name = author === me ? 'yourself' : (store.user(author)?.name.split(' ')[0] ?? author);
     setReplyingTo({ parentId, name });
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -90,8 +79,7 @@ export default function GoalScreen() {
     setReplyingTo(null);
   };
 
-  const reportPost = () =>
-    confirm('Report this post?', 'We review reports within 24 hours.', 'Report', () => {});
+  const reportPost = () => confirm('Report this post?', 'We review reports within 24 hours.', 'Report', () => {});
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -117,7 +105,11 @@ export default function GoalScreen() {
             <View style={styles.statusPanel}>
               <Text style={styles.statusTitle}>Where does this goal stand?</Text>
               <View style={styles.statusRow}>
-                <Chip label="Still working on it" selected={goal.status === 'active'} onPress={() => setStatus('active')} />
+                <Chip
+                  label="Still working on it"
+                  selected={goal.status === 'active'}
+                  onPress={() => setStatus('active')}
+                />
                 <Chip label="Achieved" selected={goal.status === 'achieved'} onPress={() => setStatus('achieved')} />
                 <Chip label="Dropped" selected={goal.status === 'dropped'} onPress={() => setStatus('dropped')} />
               </View>
@@ -140,7 +132,11 @@ export default function GoalScreen() {
           <View style={styles.tabs}>
             {/* Tips on the left, Updates on the right, matching Reply (left)
                 and Commit (center) on the post above. */}
-            <TabButton label={`Tips ${store.tipsFor(goal.id).length}`} on={tab === 'tips'} onPress={() => switchTab('tips')} />
+            <TabButton
+              label={`Tips ${store.tipsFor(goal.id).length}`}
+              on={tab === 'tips'}
+              onPress={() => switchTab('tips')}
+            />
             <TabButton
               label={`Updates ${store.updatesFor(goal.id).length}`}
               on={tab === 'updates'}
@@ -203,7 +199,7 @@ export default function GoalScreen() {
                     accessibilityLabel="Tag as setback"
                   />
                   <Text style={styles.setbackLabel}>
-                    {setback ? 'Tagged as a setback. Say what you\'ll change.' : 'Tag as a setback'}
+                    {setback ? "Tagged as a setback. Say what you'll change." : 'Tag as a setback'}
                   </Text>
                 </View>
               )}
@@ -215,7 +211,7 @@ export default function GoalScreen() {
                 </Text>
               ) : null}
               <View style={styles.inputRow}>
-                <TextInput
+                <TextBox
                   ref={inputRef}
                   value={text}
                   onChangeText={setText}
@@ -279,7 +275,9 @@ function ThreadItem({
       </Pressable>
       <View style={{ flex: 1, gap: 4 }}>
         <View style={styles.itemHead}>
-          <Text style={[styles.itemName, isReply && { fontSize: 14 }]}>{item.author === me ? 'You' : author?.name}</Text>
+          <Text style={[styles.itemName, isReply && { fontSize: 14 }]}>
+            {item.author === me ? 'You' : author?.name}
+          </Text>
           {showAuthorBadge && item.author !== me ? <Text style={styles.badge}>Author</Text> : null}
           <Text style={styles.itemTime}>{timeAgo(item.createdAt)}</Text>
         </View>
@@ -322,7 +320,15 @@ const styles = StyleSheet.create({
   itemSetback: { backgroundColor: colors.setbackWash },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   itemName: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  badge: { fontSize: 11, fontWeight: '700', color: colors.muted, borderWidth: 1, borderColor: colors.hairline, paddingHorizontal: 4, borderRadius: 3 },
+  badge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.muted,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    paddingHorizontal: 4,
+    borderRadius: 3,
+  },
   itemTime: { fontSize: 13, color: colors.muted, marginLeft: 'auto' },
   itemText: { fontSize: 15, lineHeight: 21, color: colors.ink },
   replyItem: { paddingLeft: space.lg + 42, paddingTop: 0 },
@@ -340,7 +346,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
   },
   locked: { fontSize: 14, lineHeight: 20, color: colors.muted },
-  charCount: { alignSelf: 'flex-end', fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'], marginBottom: -2 },
+  charCount: {
+    alignSelf: 'flex-end',
+    fontSize: 12,
+    color: colors.muted,
+    fontVariant: ['tabular-nums'],
+    marginBottom: -2,
+  },
   setbackRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   setbackLabel: { fontSize: 14, color: colors.ink, flex: 1 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },

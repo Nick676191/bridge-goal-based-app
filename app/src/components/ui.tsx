@@ -1,17 +1,8 @@
 // Small reusable pieces: buttons, chips, headers, text fields.
 // Screens build on these so the whole app looks consistent.
 
-import React from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TextInputProps,
-  View,
-  ViewStyle,
-  StyleProp,
-} from 'react-native';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle, StyleProp } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, space } from '@/theme';
 
@@ -33,11 +24,16 @@ export function Button({
   // primary: navy with white text (the main action on a screen)
   // accent: Carolina blue with navy text (e.g. Commit to this goal)
   // secondary: white with a navy outline; danger: white with a red outline
-  const bg =
-    variant === 'primary' ? colors.accent : variant === 'accent' ? colors.carolina : colors.paper;
+  const bg = variant === 'primary' ? colors.accent : variant === 'accent' ? colors.carolina : colors.paper;
   const fg = variant === 'danger' ? colors.danger : variant === 'primary' ? colors.onAccent : colors.navy;
   const border =
-    variant === 'primary' ? colors.accent : variant === 'accent' ? colors.carolina : variant === 'danger' ? colors.danger : colors.navy;
+    variant === 'primary'
+      ? colors.accent
+      : variant === 'accent'
+        ? colors.carolina
+        : variant === 'danger'
+          ? colors.danger
+          : colors.navy;
   return (
     <Pressable
       accessibilityRole="button"
@@ -132,6 +128,48 @@ export function ScreenTitle({
   );
 }
 
+// A text box for writing sentences: messages, tips, updates, posts, bios.
+//
+// It lets the iPhone keyboard keep the text itself instead of the app
+// re-sending the whole text on every keystroke. Re-sending it can reset the
+// keyboard's "new sentence" state on iOS, so it stops capitalizing after a
+// period. The app still hears every change through onChangeText.
+//
+// Setting `value` to '' from the app (after sending) clears the box. Other
+// changes from the app aren't pushed into the box; give it a new `key` for that.
+type TextBoxHandle = React.ComponentRef<typeof TextInput>;
+export const TextBox = forwardRef<TextBoxHandle, TextInputProps & { value: string }>(function TextBox(
+  { value, onChangeText, ...props },
+  ref,
+) {
+  const inner = useRef<TextBoxHandle>(null);
+  const shown = useRef(value); // what the box currently holds
+  useImperativeHandle(ref, () => inner.current as TextBoxHandle, []);
+
+  useEffect(() => {
+    if (value === '' && shown.current !== '') {
+      shown.current = '';
+      inner.current?.clear();
+    }
+  }, [value]);
+
+  return (
+    <TextInput
+      ref={inner}
+      defaultValue={value}
+      autoCapitalize="sentences"
+      autoCorrect
+      spellCheck
+      placeholderTextColor={colors.muted}
+      onChangeText={(t) => {
+        shown.current = t;
+        onChangeText?.(t);
+      }}
+      {...props}
+    />
+  );
+});
+
 export function Field({
   label,
   hint,
@@ -150,12 +188,23 @@ export function Field({
           </Text>
         )}
       </View>
-      <TextInput
-        value={value}
-        placeholderTextColor={colors.muted}
-        style={[styles.input, props.multiline && { minHeight: 110, textAlignVertical: 'top' }]}
-        {...props}
-      />
+      {/* Writing fields (names, goals, bios) use TextBox so sentences are
+          capitalized; fields with capitalization off (email, username,
+          code) stay plain so the app can tidy what's typed. */}
+      {props.autoCapitalize === 'none' ? (
+        <TextInput
+          value={value}
+          placeholderTextColor={colors.muted}
+          style={[styles.input, props.multiline && { minHeight: 110, textAlignVertical: 'top' }]}
+          {...props}
+        />
+      ) : (
+        <TextBox
+          value={value}
+          style={[styles.input, props.multiline && { minHeight: 110, textAlignVertical: 'top' }]}
+          {...props}
+        />
+      )}
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
@@ -203,7 +252,14 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   setbackText: { color: colors.setback, fontSize: 12, fontWeight: '700' },
-  status: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 1, marginBottom: 2 },
+  status: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginBottom: 2,
+  },
   statusText: { fontSize: 12, fontWeight: '700' },
   titleBand: { backgroundColor: colors.carolina, borderBottomWidth: 2, borderBottomColor: colors.navy },
   titleRow: {

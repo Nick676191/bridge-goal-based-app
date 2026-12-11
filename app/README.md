@@ -20,7 +20,8 @@ again: `git checkout 9e856fb` (and `git checkout app-prototype` to come back).
    `supabase/migrations/20261105000000_stage1_accounts_and_goals.sql`, and click
    **Run**. It should say "Success. No rows returned". Then do the same with
    `supabase/migrations/20261106000000_grant_table_access.sql`, and then
-   `supabase/migrations/20261120000000_stage2_activity_and_messages.sql`.
+   `supabase/migrations/20261120000000_stage2_activity_and_messages.sql`, and
+   `supabase/migrations/20261211000000_group_chats_and_reactions.sql`.
    (Run the files in that folder in order, oldest date first, each once.)
 3. Go to **Authentication > Sign In / Providers**, open **Email**, turn off
    **Confirm email**, and save. While we're testing, this lets new accounts log
@@ -93,7 +94,13 @@ To see it in a browser instead, press `w` in the Terminal window after
 - **Activity**: when you mark a goal achieved, people who committed are notified.
 - **Messages** (the speech bubbles at the top right of Home): your conversations,
   newest first, with a navy badge for unread ones. The pencil starts a new
-  conversation, and every profile has a **Message** button.
+  conversation: pick one person, or two or more for a group (you can name it).
+  Every profile has a **Message** button.
+- In a conversation, **press and hold a message** to react: heart, thumbs up,
+  thumbs down, !!, ? or haha, or **+** for more emoji (or type any emoji). Tap
+  a reaction under a message to add or take back yours.
+- In a group, tap its name at the top for **Group details**: rename it, see who's
+  in it, add people, or leave.
 - **Share** (the paper plane at the top right of any post): send the goal to
   people you follow (it lands in your Messages with them), or tap **More options** for the iPhone share sheet
   (Messages, copy link, AirDrop). The message reads "Check out [name]'s goal
@@ -122,7 +129,8 @@ app/
       user/[username].tsx  Someone else's profile
       connections/[username].tsx  Followers and Following lists
       share/[id].tsx Share a goal in the app or through the share sheet
-      messages/      The inbox (index), one conversation ([username]), new message
+      messages/      The inbox (index), one conversation ([id]), new message,
+                     group details (details/[id])
       welcome.tsx, onboarding.tsx (sign-up), login.tsx, forgot-password.tsx,
       settings.tsx, edit-profile.tsx
     components/      Pieces used on many screens (post card, action bar, buttons)

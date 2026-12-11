@@ -3,14 +3,14 @@
 // never blocks posting. Photos and a video are optional.
 
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { showError, useStore } from '@/data/store';
 import { CATEGORY_MAX, MAX_CATEGORIES_PER_GOAL, type Category, type Media } from '@/data/types';
 import { MediaPicker } from '@/components/MediaPicker';
-import { Button, Chip, Field, ScreenTitle } from '@/components/ui';
+import { Button, Chip, Field, ScreenTitle, TextBox } from '@/components/ui';
 import { smartChecks } from '@/lib/format';
 import { colors, fonts, space } from '@/theme';
 
@@ -26,7 +26,7 @@ export default function Post() {
   const full = categories.length >= MAX_CATEGORIES_PER_GOAL;
   const toggleCategory = (c: Category) =>
     setCategories((list) =>
-      list.includes(c) ? list.filter((x) => x !== c) : list.length >= MAX_CATEGORIES_PER_GOAL ? list : [...list, c]
+      list.includes(c) ? list.filter((x) => x !== c) : list.length >= MAX_CATEGORIES_PER_GOAL ? list : [...list, c],
     );
   const [media, setMedia] = useState<Media[]>([]);
   const [creating, setCreating] = useState(false); // the "New category" field is open
@@ -42,7 +42,9 @@ export default function Post() {
     const existing = store.findCategory(name);
     if (!existing) store.dispatch({ type: 'addCategory', name });
     const picked = existing ?? name;
-    setCategories((list) => (list.includes(picked) || list.length >= MAX_CATEGORIES_PER_GOAL ? list : [...list, picked]));
+    setCategories((list) =>
+      list.includes(picked) || list.length >= MAX_CATEGORIES_PER_GOAL ? list : [...list, picked],
+    );
     setNewCategory('');
     setCreating(false);
   };
@@ -112,7 +114,9 @@ export default function Post() {
                   {categories.length}/{MAX_CATEGORIES_PER_GOAL}
                 </Text>
               </View>
-              <Text style={styles.hintSmall}>Pick up to {MAX_CATEGORIES_PER_GOAL}. The first one you pick shows first.</Text>
+              <Text style={styles.hintSmall}>
+                Pick up to {MAX_CATEGORIES_PER_GOAL}. The first one you pick shows first.
+              </Text>
               <View style={styles.chips}>
                 {store.allCategories.map((c) => (
                   <Chip
@@ -138,7 +142,8 @@ export default function Post() {
               </View>
               {creating && (
                 <View style={styles.newRow}>
-                  <TextInput
+                  <TextBox
+                    autoCapitalize="words"
                     value={newCategory}
                     onChangeText={setNewCategory}
                     placeholder="e.g. Hiking, Pickleball, Rowing"
@@ -151,7 +156,14 @@ export default function Post() {
                     accessibilityLabel="New category name"
                   />
                   <Button label="Add" onPress={createCategory} disabled={!newCategory.trim()} style={styles.newAdd} />
-                  <Pressable onPress={() => { setCreating(false); setNewCategory(''); }} hitSlop={8} accessibilityLabel="Cancel new category">
+                  <Pressable
+                    onPress={() => {
+                      setCreating(false);
+                      setNewCategory('');
+                    }}
+                    hitSlop={8}
+                    accessibilityLabel="Cancel new category"
+                  >
                     <Ionicons name="close" size={22} color={colors.muted} />
                   </Pressable>
                 </View>
@@ -167,7 +179,10 @@ export default function Post() {
               <Text style={styles.label}>SMART Principles</Text>
               <Check ok={checks.plan} text="A first step: describe how you'll start." />
               <Check ok={checks.specific} text="Specific: say exactly what you'll do." />
-              <Check ok={checks.measurable} text="Measurable: quantify your goal. Put a number to it that makes it more objective." />
+              <Check
+                ok={checks.measurable}
+                text="Measurable: quantify your goal. Put a number to it that makes it more objective."
+              />
               <Check
                 ok={attainable}
                 onPress={() => setAttainable((v) => !v)}

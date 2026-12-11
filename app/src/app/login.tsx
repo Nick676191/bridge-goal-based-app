@@ -59,6 +59,7 @@ export default function Login() {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            autoCapitalize="none"
             textContentType="password"
             autoComplete="current-password"
             onSubmitEditing={submit}

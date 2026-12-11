@@ -50,7 +50,8 @@ export default function RootLayout() {
         <Stack.Screen name="connections/[username]" options={{ title: '' }} />
         <Stack.Screen name="messages/index" options={{ title: 'Messages' }} />
         <Stack.Screen name="messages/new" options={{ title: 'New message', presentation: 'modal' }} />
-        <Stack.Screen name="messages/[username]" options={{ title: '' }} />
+        <Stack.Screen name="messages/[id]" options={{ title: '' }} />
+        <Stack.Screen name="messages/details/[id]" options={{ title: 'Group details' }} />
         <Stack.Screen name="share/[id]" options={{ title: 'Share goal', presentation: 'modal' }} />
       </Stack>
     </StoreProvider>

@@ -117,18 +117,32 @@ export type AppNotification = {
   read: boolean;
 };
 
-// A direct message between two people. A message is either plain text, a
-// shared goal, or both (a shared goal with a note). Conversations aren't
-// stored separately: a conversation is just every message between the same
-// two people, in time order.
+// Direct messages. Every chat is a conversation: two people for a
+// one-on-one chat, three or more for a group. A message is plain text, a
+// shared goal, or both (a shared goal with a note).
 export const MESSAGE_MAX = 1000; // characters
+export const GROUP_NAME_MAX = 50;
+export const GROUP_MAX = 32; // people in a group, you included
+
+export type Conversation = {
+  id: string;
+  isGroup: boolean;
+  name?: string; // groups can have a name
+  members: string[]; // usernames, you included
+  lastRead: Record<string, number>; // username -> when they last opened it
+  createdAt: number;
+};
+
+// One person's emoji reaction to one message. Each person can have one
+// reaction per message; picking another replaces it.
+export type Reaction = { user: string; emoji: string };
 
 export type Message = {
   id: string;
+  conversationId: string;
   from: string; // username of the sender
-  to: string; // username of the recipient
   text?: string;
   goalId?: string; // set when the message shares a goal
   createdAt: number;
-  read: boolean; // has the recipient opened the conversation
+  reactions: Reaction[];
 };

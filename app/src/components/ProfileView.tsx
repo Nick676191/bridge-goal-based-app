@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useStore } from '@/data/store';
+import { showError, useStore } from '@/data/store';
 import { Avatar } from './Avatar';
 import { GoalCard } from './GoalCard';
 import { Button, Divider } from './ui';
@@ -26,8 +26,7 @@ export function ProfileView({ username }: { username: string }) {
   const followers = store.followers(username).length;
 
   const moreMenu = () => {
-    const report = () =>
-      confirm('Report this account?', 'We review reports within 24 hours.', 'Report', () => {});
+    const report = () => confirm('Report this account?', 'We review reports within 24 hours.', 'Report', () => {});
     const block = () =>
       confirm(
         `Block ${user.name}?`,
@@ -38,7 +37,7 @@ export function ProfileView({ username }: { username: string }) {
           // phone for now; stage 3 moves blocking to the database.)
           if (store.isFollowing(username)) store.toggleFollow(username);
           store.dispatch({ type: 'block', username });
-        }
+        },
       );
     if (Platform.OS === 'web') {
       block();
@@ -67,12 +66,16 @@ export function ProfileView({ username }: { username: string }) {
             <Stat
               n={followers}
               label="Followers"
-              onPress={() => router.push({ pathname: '/connections/[username]', params: { username, tab: 'followers' } })}
+              onPress={() =>
+                router.push({ pathname: '/connections/[username]', params: { username, tab: 'followers' } })
+              }
             />
             <Stat
               n={user.following.length}
               label="Following"
-              onPress={() => router.push({ pathname: '/connections/[username]', params: { username, tab: 'following' } })}
+              onPress={() =>
+                router.push({ pathname: '/connections/[username]', params: { username, tab: 'following' } })
+              }
             />
           </View>
         </View>
@@ -82,9 +85,19 @@ export function ProfileView({ username }: { username: string }) {
 
         <View style={styles.buttons}>
           {isMe ? (
-            <Button label="Edit profile" variant="secondary" style={{ flex: 1 }} onPress={() => router.push('/edit-profile')} />
+            <Button
+              label="Edit profile"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => router.push('/edit-profile')}
+            />
           ) : blocked ? (
-            <Button label="Unblock" variant="secondary" style={{ flex: 1 }} onPress={() => store.dispatch({ type: 'unblock', username })} />
+            <Button
+              label="Unblock"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => store.dispatch({ type: 'unblock', username })}
+            />
           ) : (
             <>
               <Button
@@ -97,7 +110,15 @@ export function ProfileView({ username }: { username: string }) {
                 label="Message"
                 variant="secondary"
                 style={{ flex: 1 }}
-                onPress={() => router.push({ pathname: '/messages/[username]', params: { username } })}
+                onPress={async () => {
+                  // Opens your one-on-one chat with them (made on first use).
+                  try {
+                    const id = await store.openDirect(username);
+                    router.push({ pathname: '/messages/[id]', params: { id } });
+                  } catch (e) {
+                    showError('Couldn’t open the chat', (e as Error).message);
+                  }
+                }}
               />
               <Pressable onPress={moreMenu} style={styles.more} accessibilityLabel="More options">
                 <Ionicons name="ellipsis-horizontal" size={20} color={colors.ink} />
@@ -113,7 +134,11 @@ export function ProfileView({ username }: { username: string }) {
         <>
           <View style={styles.tabs}>
             <TabButton label={`Posted ${posted.length}`} on={tab === 'posted'} onPress={() => setTab('posted')} />
-            <TabButton label={`Committed ${committed.length}`} on={tab === 'committed'} onPress={() => setTab('committed')} />
+            <TabButton
+              label={`Committed ${committed.length}`}
+              on={tab === 'committed'}
+              onPress={() => setTab('committed')}
+            />
           </View>
           <Divider strong />
           {list.length === 0 && (
@@ -123,7 +148,7 @@ export function ProfileView({ username }: { username: string }) {
                   ? 'Post your first goal from the Post tab.'
                   : 'No goals posted yet.'
                 : isMe
-                  ? 'Press Commit on someone\'s goal to join them. It will show here.'
+                  ? "Press Commit on someone's goal to join them. It will show here."
                   : 'Not committed to any goals yet.'}
             </Text>
           )}
