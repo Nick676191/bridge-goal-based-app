@@ -58,6 +58,8 @@ type NotificationRow = {
   actor_id: string | null;
   kind: NotificationKind;
   goal_id: string | null;
+  conversation_id: string | null;
+  detail: string | null;
   read: boolean;
   created_at: string;
 };
@@ -235,7 +237,7 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     // Only yours come back (row-level security), newest first.
     supabase
       .from('notifications')
-      .select('id, actor_id, kind, goal_id, read, created_at')
+      .select('id, actor_id, kind, goal_id, conversation_id, detail, read, created_at')
       .order('created_at', { ascending: false })
       .limit(200),
     // Only conversations you're in come back, with their members,
@@ -316,6 +318,8 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
       to: mine.username,
       actor: n.actor_id ? usernameOf[n.actor_id] : undefined,
       goalId: n.goal_id ?? undefined,
+      conversationId: n.conversation_id ?? undefined,
+      detail: n.detail ?? undefined,
       createdAt: time(n.created_at),
       read: n.read,
     })),
@@ -545,6 +549,18 @@ export async function createReply(
 
 export async function markNotificationsRead(myId: string) {
   check(await supabase.from('notifications').update({ read: true }).eq('recipient_id', myId).eq('read', false));
+}
+
+// Marks a chat's Activity notifications read (when you open the chat).
+export async function markConversationNotificationsRead(myId: string, conversationId: string) {
+  check(
+    await supabase
+      .from('notifications')
+      .update({ read: true })
+      .eq('recipient_id', myId)
+      .eq('conversation_id', conversationId)
+      .eq('read', false)
+  );
 }
 
 // ─── Messages ───────────────────────────────────────────────────────────────

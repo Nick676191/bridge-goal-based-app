@@ -21,7 +21,8 @@ again: `git checkout 9e856fb` (and `git checkout app-prototype` to come back).
    **Run**. It should say "Success. No rows returned". Then do the same with
    `supabase/migrations/20261106000000_grant_table_access.sql`, and then
    `supabase/migrations/20261120000000_stage2_activity_and_messages.sql`, and
-   `supabase/migrations/20261211000000_group_chats_and_reactions.sql`.
+   `supabase/migrations/20261211000000_group_chats_and_reactions.sql`, and
+   `supabase/migrations/20261212000000_message_notifications.sql`.
    (Run the files in that folder in order, oldest date first, each once.)
 3. Go to **Authentication > Sign In / Providers**, open **Email**, turn off
    **Confirm email**, and save. While we're testing, this lets new accounts log
@@ -92,6 +93,8 @@ To see it in a browser instead, press `w` in the Terminal window after
 - Under any tip or update, tap **Reply** to answer it or the star to encourage it.
   Tips, updates and replies are limited to 300 characters.
 - **Activity**: when you mark a goal achieved, people who committed are notified.
+  You're also notified when someone reacts to your message, adds you to a group,
+  or writes in a group you're in (one item per group until you open it).
 - **Messages** (the speech bubbles at the top right of Home): your conversations,
   newest first, with a navy badge for unread ones. The pencil starts a new
   conversation: pick one person, or two or more for a group (you can name it).

@@ -75,6 +75,7 @@ type Action =
   | { type: 'addReply'; reply: Reply }
   | { type: 'addMessages'; messages: Message[] }
   | { type: 'readConversation'; id: string; at: number }
+  | { type: 'readConversationNotifications'; id: string }
   | { type: 'setConversation'; conversation: Conversation } // add or replace
   | { type: 'removeConversation'; id: string }
   | { type: 'setReaction'; messageId: string; emoji: string | null }
@@ -210,6 +211,11 @@ function reducer(state: State, action: Action): State {
         conversations: state.conversations.map((c) =>
           c.id === action.id ? { ...c, lastRead: { ...c.lastRead, [state.me]: action.at } } : c,
         ),
+      };
+    case 'readConversationNotifications':
+      return {
+        ...state,
+        notifications: state.notifications.map((n) => (n.conversationId === action.id ? { ...n, read: true } : n)),
       };
     case 'setConversation': {
       const others = state.conversations.filter((c) => c.id !== action.conversation.id);
@@ -583,6 +589,11 @@ function useStoreValue() {
 
       // Marks a conversation read up to its newest message.
       readConversation: async (conversationId: string) => {
+        // Its Activity notices (reactions, group messages, being added) too.
+        if (state.notifications.some((n) => n.conversationId === conversationId && !n.read)) {
+          dispatch({ type: 'readConversationNotifications', id: conversationId });
+          api.markConversationNotificationsRead(myId, conversationId).catch(() => {});
+        }
         const list = state.messages.filter((m) => m.conversationId === conversationId);
         const newest = Math.max(0, ...list.map((m) => m.createdAt));
         const c = state.conversations.find((x) => x.id === conversationId);

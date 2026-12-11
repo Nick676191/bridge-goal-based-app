@@ -104,7 +104,10 @@ export type NotificationKind =
   | 'reminder'
   | 'follow'
   | 'achieved'
-  | 'share';
+  | 'share'
+  | 'reaction' // someone reacted to your message
+  | 'group_added' // someone added you to a group
+  | 'group_message'; // new messages in a group you're in
 
 export type AppNotification = {
   id: string;
@@ -113,6 +116,8 @@ export type AppNotification = {
   actor?: string; // who did it (missing for reminders)
   goalId?: string;
   message?: string; // optional note sent along with a shared goal
+  conversationId?: string; // for message notifications: which chat
+  detail?: string; // for reactions: the emoji
   createdAt: number;
   read: boolean;
 };

@@ -1,5 +1,6 @@
 // Notifications: encouragements, commits, replies, updates from people
-// committed to your goals, new followers, and reminders to post an update.
+// committed to your goals, new followers, reactions to your messages, being
+// added to a group, new group messages, and reminders to post an update.
 // In the real app, reminders arrive every 24-72 hours as push notifications,
 // capped at one a day (see Settings).
 
@@ -40,6 +41,8 @@ export default function Notifications() {
   const describe = (n: AppNotification): { icon: IconName | 'pen'; color: string; text: string } => {
     const who = n.actor ? store.user(n.actor)?.name ?? n.actor : '';
     const subject = n.goalId ? store.goal(n.goalId)?.subject : '';
+    const chat = n.conversationId ? store.conversation(n.conversationId) : undefined;
+    const chatName = chat ? store.conversationTitle(chat) : 'a group';
     switch (n.kind) {
       case 'reminder':
         return { icon: 'time-outline', color: colors.lane, text: `Time for an update on "${subject}". How did this week go?` };
@@ -67,11 +70,25 @@ export default function Notifications() {
         return { icon: 'return-down-forward-outline', color: colors.ink, text: `${who} replied to you on "${subject}"` };
       case 'follow':
         return { icon: 'person-add-outline', color: colors.ink, text: `${who} followed you` };
+      case 'reaction':
+        return {
+          icon: 'happy-outline',
+          color: colors.lane,
+          text: `${who} reacted ${n.detail ?? ''} to your message${chat?.isGroup ? ` in ${chatName}` : ''}`,
+        };
+      case 'group_added':
+        return { icon: 'people-outline', color: colors.ink, text: `${who} added you to ${chatName}` };
+      case 'group_message':
+        return { icon: 'chatbubbles-outline', color: colors.ink, text: `New messages in ${chatName}, latest from ${who}` };
     }
   };
 
   const open = (n: AppNotification) => {
-    if (n.goalId)
+    if (n.conversationId) {
+      // A chat you've since left can't be opened; go to the inbox instead.
+      if (store.conversation(n.conversationId)) router.push({ pathname: '/messages/[id]', params: { id: n.conversationId } });
+      else router.push('/messages');
+    } else if (n.goalId)
       router.push({
         pathname: '/goal/[id]',
         params: { id: n.goalId, tab: n.kind === 'tip' ? 'tips' : 'updates', compose: n.kind === 'reminder' ? '1' : undefined },
