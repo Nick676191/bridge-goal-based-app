@@ -10,10 +10,12 @@ import { showError, useStore } from '@/data/store';
 import { Avatar } from './Avatar';
 import { GoalCard } from './GoalCard';
 import { Button, Divider } from './ui';
+import { showMoreMenu, useReport } from './ReportSheet';
 import { colors, fonts, space } from '@/theme';
 
 export function ProfileView({ username }: { username: string }) {
   const store = useStore();
+  const { openReport, reportSheet } = useReport();
   const [tab, setTab] = useState<'posted' | 'committed'>('posted');
   const user = store.user(username);
   if (!user) return <Text style={{ padding: space.xl }}>{"This account doesn't exist."}</Text>;
@@ -25,30 +27,20 @@ export function ProfileView({ username }: { username: string }) {
   const list = tab === 'posted' ? posted : committed;
   const followers = store.followers(username).length;
 
-  const moreMenu = () => {
-    const report = () => confirm('Report this account?', 'We review reports within 24 hours.', 'Report', () => {});
-    const block = () =>
-      confirm(
-        `Block ${user.name}?`,
-        "You won't see their goals, tips or updates, and they won't see yours.",
-        'Block',
-        () => {
-          // Unfollow in the database too. (The block itself is saved on this
-          // phone for now; stage 3 moves blocking to the database.)
-          if (store.isFollowing(username)) store.toggleFollow(username);
-          store.dispatch({ type: 'block', username });
-        },
-      );
-    if (Platform.OS === 'web') {
-      block();
-      return;
-    }
-    Alert.alert(user.name, undefined, [
-      { text: 'Report account', onPress: report },
-      { text: 'Block', style: 'destructive', onPress: block },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  };
+  // The "..." menu on someone else's profile: report the account or block them.
+  const moreMenu = () =>
+    showMoreMenu(
+      user.name,
+      'account',
+      () => openReport({ kind: 'profile', id: store.state.idOf[username], author: username }),
+      () =>
+        confirm(
+          `Block ${user.name}?`,
+          "You won't see each other's goals, tips, updates or messages, and you'll both be unfollowed. They aren't told.",
+          'Block',
+          () => store.block(username)
+        )
+    );
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.xxl }}>
@@ -96,7 +88,7 @@ export function ProfileView({ username }: { username: string }) {
               label="Unblock"
               variant="secondary"
               style={{ flex: 1 }}
-              onPress={() => store.dispatch({ type: 'unblock', username })}
+              onPress={() => store.unblock(username)}
             />
           ) : (
             <>
@@ -160,6 +152,7 @@ export function ProfileView({ username }: { username: string }) {
           ))}
         </>
       )}
+      {reportSheet}
     </ScrollView>
   );
 }

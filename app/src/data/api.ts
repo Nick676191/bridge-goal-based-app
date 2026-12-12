@@ -90,6 +90,8 @@ export type Snapshot = {
   notifications: AppNotification[];
   conversations: Conversation[];
   messages: Message[];
+  blocked: string[]; // usernames you blocked
+  blockedBy: string[]; // usernames who blocked you (only used to hide content)
   idOf: Record<string, string>; // username -> database id
 };
 
@@ -212,6 +214,7 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     members,
     messages,
     reactions,
+    blocks,
   ] = await Promise.all([
     supabase.from('profiles').select('id, username, name, bio, avatar_url, interests').limit(2000),
     supabase
@@ -246,6 +249,8 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     supabase.from('conversation_members').select('conversation_id, user_id, last_read_at').limit(10000),
     supabase.from('messages').select(MESSAGE_COLUMNS).order('created_at').limit(5000),
     supabase.from('message_reactions').select('message_id, user_id, emoji').limit(20000),
+    // Blocks you made and blocks against you (only those come back).
+    supabase.from('blocks').select('blocker_id, blocked_id').limit(5000),
   ]);
   const profileRows = check(profiles) as ProfileRow[];
   const goalRows = check(goals) as GoalRow[];
@@ -255,6 +260,7 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   const starRows = check(stars) as StarRow[];
   const memberRows = check(members) as MemberRow[];
   const reactionRows = check(reactions) as ReactionRow[];
+  const blockRows = check(blocks) as { blocker_id: string; blocked_id: string }[];
 
   const usernameOf: Record<string, string> = {};
   const idOf: Record<string, string> = {};
@@ -342,6 +348,8 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
           .filter((r) => r.message_id === m.id && known(r.user_id))
           .map((r) => ({ user: usernameOf[r.user_id], emoji: r.emoji })),
       })),
+    blocked: blockRows.filter((b) => b.blocker_id === myId).map((b) => usernameOf[b.blocked_id]).filter(Boolean),
+    blockedBy: blockRows.filter((b) => b.blocked_id === myId).map((b) => usernameOf[b.blocker_id]).filter(Boolean),
     idOf,
   };
 }
@@ -631,4 +639,57 @@ export async function setReaction(myId: string, messageId: string, emoji: string
   } else {
     check(await supabase.from('message_reactions').delete().eq('message_id', messageId).eq('user_id', myId));
   }
+}
+
+// ─── Safety: blocking, reporting, deleting your account ─────────────────────
+
+// Blocks or unblocks someone. Blocking also unfollows both ways (the
+// database does that).
+export async function setBlocked(myId: string, theirId: string, on: boolean) {
+  if (on) {
+    const { error } = await supabase.from('blocks').insert({ blocker_id: myId, blocked_id: theirId });
+    if (error && !error.message.includes('duplicate')) throw new Error(error.message);
+  } else {
+    check(await supabase.from('blocks').delete().eq('blocker_id', myId).eq('blocked_id', theirId));
+  }
+}
+
+export type ReportKind = 'profile' | 'goal' | 'tip' | 'update' | 'reply' | 'message';
+
+// Files a report. Only you (in the Supabase dashboard) can read reports.
+export async function report(myId: string, kind: ReportKind, targetId: string, reason: string, details: string) {
+  check(
+    await supabase.from('reports').insert({
+      reporter_id: myId,
+      target_kind: kind,
+      target_id: targetId,
+      reason,
+      details: details.trim() || null,
+    })
+  );
+}
+
+// Checks the password of the logged-in account (before deleting it).
+export async function verifyPassword(password: string) {
+  const { data } = await supabase.auth.getUser();
+  const email = data.user?.email;
+  if (!email) throw new Error('You’re not logged in. Log in again, then try.');
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(error.message.toLowerCase().includes('invalid') ? 'That password isn’t right.' : error.message);
+}
+
+// Deletes your account for good: first your photos and videos, then the
+// account and everything that belongs to it (see delete_my_account in the
+// safety SQL file), then signs this phone out.
+export async function deleteMyAccount(myId: string) {
+  const bucket = supabase.storage.from('media');
+  for (;;) {
+    const { data, error } = await bucket.list(myId, { limit: 100 });
+    if (error) throw new Error(`Couldn’t remove your photos: ${error.message}`);
+    const files = (data ?? []).filter((f) => f.name && f.id).map((f) => `${myId}/${f.name}`);
+    if (!files.length) break;
+    check(await bucket.remove(files));
+  }
+  check(await supabase.rpc('delete_my_account'));
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }

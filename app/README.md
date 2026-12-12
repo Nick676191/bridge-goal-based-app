@@ -22,7 +22,8 @@ again: `git checkout 9e856fb` (and `git checkout app-prototype` to come back).
    `supabase/migrations/20261106000000_grant_table_access.sql`, and then
    `supabase/migrations/20261120000000_stage2_activity_and_messages.sql`, and
    `supabase/migrations/20261211000000_group_chats_and_reactions.sql`, and
-   `supabase/migrations/20261212000000_message_notifications.sql`.
+   `supabase/migrations/20261212000000_message_notifications.sql`, and
+   `supabase/migrations/20261213000000_safety_blocks_reports_deletion.sql`.
    (Run the files in that folder in order, oldest date first, each once.)
 3. Go to **Authentication > Sign In / Providers**, open **Email**, turn off
    **Confirm email**, and save. While we're testing, this lets new accounts log
@@ -117,7 +118,13 @@ To see it in a browser instead, press `w` in the Terminal window after
 - **Explore**: tap a category, or search for a goal or a person.
 - **Profile > Edit profile**: tap the photo to add your own.
 - **Profile**: tap **Followers** or **Following** to see the lists.
-- On someone's profile, the **...** button has Report and Block.
+- **Report and block**: the **...** on someone's profile, on their goals, and on
+  their tips, updates and replies; or press and hold their message and tap
+  **Report message**. After reporting you can also block them. Blocking hides
+  each of you from the other, unfollows both ways, and stops one-on-one
+  messages. Unblock from Settings or their profile.
+- **Settings > Delete account**: asks for your password, then deletes the
+  account and everything in it.
 
 ## How the code is organized
 
@@ -160,3 +167,27 @@ npm run lint       # check for common mistakes
 ```
 
 Built with Expo SDK 58, Expo Router and Supabase.
+
+## Reviewing reports (Apple expects a response within about a day)
+
+Reports can only be read from the Supabase dashboard, not the app.
+
+1. Open **SQL Editor**, click **New query**, and run:
+
+   ```sql
+   select * from moderation.open_reports;
+   ```
+
+   Each row shows what was reported, why, who reported it, who posted it, and
+   the content itself.
+2. To remove something, open **Table Editor**, pick the table (`goals`,
+   `tips`, `updates`, `replies`, `messages` or `profiles`), find the row by the
+   `target_id` from the list, and delete it. To remove a person entirely, go to
+   **Authentication > Users** and delete them (everything they posted goes too).
+3. Mark the report handled, so it leaves the list:
+
+   ```sql
+   update reports set status = 'actioned' where id = 'paste the report_id here';
+   ```
+
+   Use `'dismissed'` instead of `'actioned'` when nothing needed removing.

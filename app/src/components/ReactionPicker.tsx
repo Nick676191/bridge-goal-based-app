@@ -76,12 +76,14 @@ export function ReactionPicker({
   current,
   onPick,
   onClose,
+  onReport,
 }: {
   visible: boolean;
   preview: string; // the message, shortened, so you know what you're reacting to
   current?: string; // your reaction now, highlighted
   onPick: (emoji: string) => void;
   onClose: () => void;
+  onReport?: () => void; // shown for other people's messages
 }) {
   const [more, setMore] = useState(false);
   const [typed, setTyped] = useState('');
@@ -171,6 +173,19 @@ export function ReactionPicker({
               ) : null}
             </>
           )}
+
+          {onReport && (
+            <Pressable
+              onPress={() => {
+                close();
+                onReport();
+              }}
+              style={styles.reportRow}
+              accessibilityRole="button"
+            >
+              <Text style={styles.reportText}>Report message</Text>
+            </Pressable>
+          )}
         </Pressable>
       </Pressable>
     </Modal>
@@ -224,4 +239,6 @@ const styles = StyleSheet.create({
   useBtn: { paddingHorizontal: space.lg, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.accent },
   useText: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
   typeHint: { fontSize: 13, color: colors.danger },
+  reportRow: { alignSelf: 'center', paddingTop: space.xs },
+  reportText: { fontSize: 14, fontWeight: '700', color: colors.danger },
 });

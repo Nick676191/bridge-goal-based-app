@@ -46,6 +46,7 @@ export default function RootLayout() {
         <Stack.Screen name="goal/[id]" options={{ title: 'Goal' }} />
         <Stack.Screen name="user/[username]" options={{ title: '' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
         <Stack.Screen name="edit-profile" options={{ title: 'Edit profile' }} />
         <Stack.Screen name="connections/[username]" options={{ title: '' }} />
         <Stack.Screen name="messages/index" options={{ title: 'Messages' }} />

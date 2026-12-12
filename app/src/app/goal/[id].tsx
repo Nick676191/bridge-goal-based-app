@@ -14,8 +14,9 @@ import { showError, useStore } from '@/data/store';
 import { REPLY_MAX, type GoalStatus, type Reply, type Tip, type Update } from '@/data/types';
 import { EncourageButton } from '@/components/ActionBar';
 import { GoalCard } from '@/components/GoalCard';
+import { showMoreMenu, useReport } from '@/components/ReportSheet';
 import { Avatar } from '@/components/Avatar';
-import { TabButton, confirm } from '@/components/ProfileView';
+import { TabButton } from '@/components/ProfileView';
 import { Button, Chip, Divider, SetbackTag, TextBox } from '@/components/ui';
 import { timeAgo } from '@/lib/format';
 import { colors, space } from '@/theme';
@@ -23,6 +24,7 @@ import { colors, space } from '@/theme';
 export default function GoalScreen() {
   const params = useLocalSearchParams<{ id: string; tab?: string; compose?: string }>();
   const store = useStore();
+  const { openReport: openPostReport, reportSheet: postReportSheet } = useReport();
   const goal = store.goal(params.id);
   const [tab, setTab] = useState<'updates' | 'tips'>(params.tab === 'tips' ? 'tips' : 'updates');
   const [text, setText] = useState('');
@@ -79,7 +81,7 @@ export default function GoalScreen() {
     setReplyingTo(null);
   };
 
-  const reportPost = () => confirm('Report this post?', 'We review reports within 24 hours.', 'Report', () => {});
+  const reportPost = () => openPostReport({ kind: 'goal', id: goal.id, author: goal.author });
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -94,6 +96,7 @@ export default function GoalScreen() {
             ),
         }}
       />
+      {postReportSheet}
       {/* Everything above the keyboard. The bottom padding lifts the reply box
           so it sits just above the keyboard and its suggested-words row. */}
       <View style={{ flex: 1, paddingBottom: keyboardLift }}>
@@ -263,11 +266,12 @@ function ThreadItem({
   const author = store.user(item.author);
   const isSetback = 'setback' in item && item.setback === true;
   const isReply = kind === 'reply';
+  const { openReport, reportSheet } = useReport();
+  const report = () => openReport({ kind, id: item.id, author: item.author });
   return (
     <Pressable
-      onLongPress={() =>
-        item.author !== me && confirm('Report this reply?', 'We review reports within 24 hours.', 'Report', () => {})
-      }
+      // Press and hold someone else's tip, update or reply to report it.
+      onLongPress={item.author !== me ? report : undefined}
       style={[styles.item, isReply && styles.replyItem, isSetback && styles.itemSetback]}
     >
       <Pressable onPress={() => router.push({ pathname: '/user/[username]', params: { username: item.author } })}>
@@ -294,8 +298,27 @@ function ThreadItem({
             disabled={item.author === me}
             onPress={() => store.toggleStar(kind, item.id)}
           />
+          {item.author !== me && (
+            <Pressable
+              onPress={() =>
+                showMoreMenu(
+                  author?.name ?? item.author,
+                  kind,
+                  report,
+                  () => store.block(item.author)
+                )
+              }
+              hitSlop={8}
+              style={{ marginLeft: 'auto' }}
+              accessibilityRole="button"
+              accessibilityLabel={`More options for this ${kind}`}
+            >
+              <Ionicons name="ellipsis-horizontal" size={16} color={colors.muted} />
+            </Pressable>
+          )}
         </View>
       </View>
+      {reportSheet}
     </Pressable>
   );
 }

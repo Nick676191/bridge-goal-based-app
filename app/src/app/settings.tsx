@@ -5,8 +5,7 @@
 import React from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { showError, useStore } from '@/data/store';
-import { confirm } from '@/components/ProfileView';
+import { useStore } from '@/data/store';
 import { Button, Divider } from '@/components/ui';
 import { colors, space } from '@/theme';
 
@@ -51,7 +50,7 @@ export default function Settings() {
         blocked.map((u) => (
           <View key={u} style={styles.row}>
             <Text style={styles.label}>@{u}</Text>
-            <Pressable onPress={() => store.dispatch({ type: 'unblock', username: u })}>
+            <Pressable onPress={() => store.unblock(u)} accessibilityRole="button" accessibilityLabel={`Unblock @${u}`}>
               <Text style={styles.link}>Unblock</Text>
             </Pressable>
           </View>
@@ -60,34 +59,17 @@ export default function Settings() {
 
       <Divider />
       <Text style={styles.section}>About</Text>
-      <Pressable onPress={() => Linking.openURL('https://nick676191.github.io/bridge-goal-based-app/')}>
+      <Pressable onPress={() => Linking.openURL('https://pynpro.net/privacy-policy/')}>
         <Text style={styles.link}>Privacy policy</Text>
       </Pressable>
-      <Pressable onPress={() => Linking.openURL('https://nick676191.github.io/bridge-goal-based-app/')}>
+      <Pressable onPress={() => Linking.openURL('https://pynpro.net/terms-of-use/')}>
         <Text style={styles.link}>Terms of use</Text>
       </Pressable>
-      <Text style={styles.detail}>Questions or a report to follow up on? Email support (address coming in milestone 4).</Text>
+      <Text style={styles.detail}>Questions, or a report to follow up on? Email info@pynpro.net.</Text>
 
       <Divider />
       <Button label="Log out" variant="secondary" onPress={signOut} />
-      <Button
-        label="Delete account"
-        variant="danger"
-        onPress={() =>
-          confirm(
-            'Delete your account?',
-            'This permanently removes your profile, goals, tips and updates. It cannot be undone.',
-            'Delete',
-            // Deleting needs a small server function so it can remove your
-            // login too; it's built in stage 3 (safety), before the beta.
-            () =>
-              showError(
-                'Not available yet',
-                'Account deletion is added before the beta. For now, test accounts can be removed in the Supabase dashboard under Authentication > Users.'
-              )
-          )
-        }
-      />
+      <Button label="Delete account" variant="danger" onPress={() => router.push('/delete-account')} />
     </ScrollView>
   );
 }

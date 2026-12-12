@@ -5,10 +5,10 @@
 // goals, follows, photos, commits, encouragements, tips, updates, replies,
 // stars, notifications and messages. It loads when you log in (and when you
 // pull to refresh), and every change is sent to the database through the
-// async functions near the bottom (see api.ts).
+// async functions near the bottom (see api.ts). So are blocks and reports.
 //
-// On this phone only, for now: blocked people and the notification settings.
-// Those move to the database in stage 3 (safety).
+// On this phone only, for now: the notification settings (they take effect
+// once push notifications arrive).
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
 import { ActivityIndicator, Platform, Alert, View } from 'react-native';
@@ -48,7 +48,8 @@ type State = {
   notifications: AppNotification[];
   conversations: Conversation[];
   messages: Message[];
-  blocked: string[];
+  blocked: string[]; // people you blocked
+  blockedBy: string[]; // people who blocked you: their content is hidden from you
   interests: Category[];
   customCategories: Category[]; // categories people created when posting
   settings: Settings;
@@ -98,6 +99,7 @@ const initialState: State = {
   conversations: [],
   messages: [],
   blocked: [],
+  blockedBy: [],
   interests: [],
   customCategories: [],
   settings: { dailyReminderCap: true, quietHours: true },
@@ -133,6 +135,8 @@ function reducer(state: State, action: Action): State {
         notifications: snapshot.notifications,
         conversations: snapshot.conversations,
         messages: snapshot.messages,
+        blocked: snapshot.blocked,
+        blockedBy: snapshot.blockedBy,
       };
     }
     case 'ready':
@@ -269,7 +273,8 @@ function useStoreValue() {
 
   // Helpers so screens can ask questions instead of digging through lists.
   const helpers = useMemo(() => {
-    const visible = (username: string) => !state.blocked.includes(username);
+    // Hidden both ways: people you blocked and people who blocked you.
+    const visible = (username: string) => !state.blocked.includes(username) && !state.blockedBy.includes(username);
     const user = (username: string) => state.users.find((u) => u.username === username);
     // Only screens behind the login use this, so it's always there for them.
     const meUser = user(state.me)!;
@@ -645,6 +650,40 @@ function useStoreValue() {
       leaveGroup: async (conversationId: string) => {
         await api.leaveGroup(myId, conversationId);
         dispatch({ type: 'removeConversation', id: conversationId });
+      },
+
+      // ─── Safety ───
+      // Block someone: hides them both ways and unfollows both ways.
+      block: async (username: string) => {
+        dispatch({ type: 'block', username });
+        try {
+          await api.setBlocked(myId, idOf[username], true);
+          await refresh(); // their follows of you are gone too
+        } catch (e) {
+          dispatch({ type: 'unblock', username });
+          showError('Couldn’t block', (e as Error).message);
+        }
+      },
+
+      unblock: async (username: string) => {
+        dispatch({ type: 'unblock', username });
+        try {
+          await api.setBlocked(myId, idOf[username], false);
+        } catch (e) {
+          dispatch({ type: 'block', username });
+          showError('Couldn’t unblock', (e as Error).message);
+        }
+      },
+
+      // Throws on failure so the report sheet can say so.
+      report: (kind: api.ReportKind, targetId: string, reason: string, details: string) =>
+        api.report(myId, kind, targetId, reason, details),
+
+      // Checks the password, deletes everything, and logs this phone out.
+      deleteAccount: async (password: string) => {
+        await api.verifyPassword(password);
+        await api.deleteMyAccount(myId);
+        dispatch({ type: 'signOut' });
       },
 
       saveProfile: async (name: string, bio: string) => {

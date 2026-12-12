@@ -16,6 +16,7 @@ import { showError, useStore } from '@/data/store';
 import { MESSAGE_MAX, type Message } from '@/data/types';
 import { Avatar, GroupAvatar } from '@/components/Avatar';
 import { ReactionPicker } from '@/components/ReactionPicker';
+import { useReport } from '@/components/ReportSheet';
 import { TextBox } from '@/components/ui';
 import { useKeyboardLift } from '@/lib/keyboard';
 import { colors, fonts, space } from '@/theme';
@@ -47,6 +48,7 @@ export default function Conversation() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [reactingTo, setReactingTo] = useState<Message | null>(null);
+  const { openReport, reportSheet } = useReport();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const keyboardLift = useKeyboardLift();
 
@@ -226,7 +228,13 @@ export default function Conversation() {
           setReactingTo(null);
         }}
         onClose={() => setReactingTo(null)}
+        onReport={
+          reactingTo && reactingTo.from !== me
+            ? () => openReport({ kind: 'message', id: reactingTo.id, author: reactingTo.from })
+            : undefined
+        }
       />
+      {reportSheet}
     </SafeAreaView>
   );
 }

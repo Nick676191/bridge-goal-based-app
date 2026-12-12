@@ -12,6 +12,7 @@ import { colors, fonts, space } from '@/theme';
 import { timeAgo } from '@/lib/format';
 import { Avatar } from './Avatar';
 import { ActionBar } from './ActionBar';
+import { showMoreMenu, useReport } from './ReportSheet';
 import { MediaStrip } from './MediaStrip';
 import { SetbackTag, StatusTag } from './ui';
 
@@ -23,6 +24,8 @@ export function GoalCard({ goal, full = false }: { goal: Goal; full?: boolean })
   const updates = store.updatesFor(goal.id);
   const latest = updates[updates.length - 1];
   const committedNames = goal.committed.map((u) => store.user(u)?.name.split(' ')[0]).filter(Boolean) as string[];
+
+  const { openReport, reportSheet } = useReport();
 
   const open = (tab?: 'tips' | 'updates') =>
     router.push({
@@ -69,6 +72,24 @@ export function GoalCard({ goal, full = false }: { goal: Goal; full?: boolean })
         >
           <Ionicons name="paper-plane-outline" size={20} color={colors.navy} />
         </Pressable>
+        {/* "..." on other people's goals: report it, or block its author. */}
+        {goal.author !== me && (
+          <Pressable
+            onPress={() =>
+              showMoreMenu(
+                goal.subject,
+                'goal',
+                () => openReport({ kind: 'goal', id: goal.id, author: goal.author }),
+                () => store.block(goal.author)
+              )
+            }
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="More options for this goal"
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={colors.navy} />
+          </Pressable>
+        )}
       </View>
 
       <Pressable
@@ -126,6 +147,7 @@ export function GoalCard({ goal, full = false }: { goal: Goal; full?: boolean })
         onCommit={() => store.toggleCommit(goal.id)}
         onEncourage={() => store.toggleEncourage(goal.id)}
       />
+      {reportSheet}
     </View>
   );
 }
