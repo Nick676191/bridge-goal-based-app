@@ -1,4 +1,4 @@
-// Settings: a link to Edit profile, notification limits, blocked accounts, legal links,
+// Settings: a link to Edit profile, push notification choices, blocked accounts, legal links,
 // log out and delete account. Apple requires in-app account deletion and a
 // privacy policy link (see "App Store requirements" in the plan doc).
 
@@ -30,17 +30,32 @@ export default function Settings() {
       <Divider />
       <Text style={styles.section}>Notifications</Text>
       <Toggle
-        label="At most one reminder a day"
-        detail="Reminders to post an update arrive every 1 to 3 days per goal. This caps them at one a day across all your goals."
-        value={settings.dailyReminderCap}
-        onChange={(v) => store.dispatch({ type: 'setSetting', key: 'dailyReminderCap', value: v })}
+        label="Messages"
+        detail="New messages, reactions to yours, and being added to a group."
+        value={settings.messages}
+        onChange={(v) => store.setNotificationSetting('messages', v)}
       />
       <Toggle
-        label="Quiet hours, 10pm to 7am"
-        detail="No notifications overnight."
-        value={settings.quietHours}
-        onChange={(v) => store.dispatch({ type: 'setSetting', key: 'quietHours', value: v })}
+        label="Activity"
+        detail="Encouragements, commits, tips, updates, replies and new followers."
+        value={settings.activity}
+        onChange={(v) => store.setNotificationSetting('activity', v)}
       />
+      <Toggle
+        label="Update reminders"
+        detail="A nudge to post an update on an active goal, every 1 to 3 days. Never more than one a day, and only between 9am and 8pm."
+        value={settings.reminders}
+        onChange={(v) => store.setNotificationSetting('reminders', v)}
+      />
+      <Toggle
+        label="Quiet hours, 10pm to 8am"
+        detail="No activity notifications overnight. Messages still come through."
+        value={settings.quietHours}
+        onChange={(v) => store.setNotificationSetting('quietHours', v)}
+      />
+      <Text style={styles.detail}>
+        To stop all notifications from PYN, turn them off in your iPhone’s Settings app under Notifications.
+      </Text>
 
       <Divider />
       <Text style={styles.section}>Blocked accounts</Text>

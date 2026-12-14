@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '@/data/store';
-import { USERNAME_RULE, usernameAvailable } from '@/data/api';
+import { USERNAME_RULE, textAllowed, usernameAvailable } from '@/data/api';
 import { type Category } from '@/data/types';
 import { Button, Chip, Field } from '@/components/ui';
 import { colors, fonts, space } from '@/theme';
@@ -45,6 +45,10 @@ export default function Onboarding() {
     if (step === 1) {
       setBusy(true);
       try {
+        if (!(await textAllowed(handle))) {
+          setError('That username isn’t allowed on PYN. Try another.');
+          return;
+        }
         if (!(await usernameAvailable(handle))) {
           setError(`@${handle} is taken. Try another username.`);
           return;
@@ -57,7 +61,21 @@ export default function Onboarding() {
       }
       return;
     }
-    if (step === 2) return setStep(3);
+    if (step === 2) {
+      setBusy(true);
+      try {
+        if (!(await textAllowed(`${name} ${bio}`))) {
+          setError('Some words in your name or bio aren’t allowed on PYN. Edit them and try again.');
+          return;
+        }
+        setStep(3);
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
 
     // Step 3: create the account.
     setBusy(true);

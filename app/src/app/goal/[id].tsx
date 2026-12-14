@@ -5,6 +5,7 @@
 // indented underneath. The author can also mark the goal achieved or dropped.
 
 import React, { useRef, useState } from 'react';
+import { withRetryHint } from '@/data/api';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useKeyboardLift } from '@/lib/keyboard';
@@ -57,7 +58,7 @@ export default function GoalScreen() {
       setText('');
       setSetback(false);
     } catch (e) {
-      showError('That didn’t post', `${(e as Error).message}\n\nCheck your connection and try again.`);
+      showError('That didn’t post', withRetryHint(e));
     } finally {
       setSending(false);
     }

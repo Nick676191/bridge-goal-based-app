@@ -92,6 +92,7 @@ export type Snapshot = {
   messages: Message[];
   blocked: string[]; // usernames you blocked
   blockedBy: string[]; // usernames who blocked you (only used to hide content)
+  notificationSettings: NotificationSettings;
   idOf: Record<string, string>; // username -> database id
 };
 
@@ -106,6 +107,21 @@ function check<T>(result: { data: T; error: { message: string } | null }): T {
 // ─── Accounts ───────────────────────────────────────────────────────────────
 
 export const USERNAME_RULE = /^[a-z0-9._]{3,24}$/;
+
+// The word filter (see the word_filter SQL file) refuses saves with this
+// message. Screens show it as-is, without "check your connection".
+export const FILTER_MESSAGE = 'Some words in this aren’t allowed on PYN. Edit them and try again.';
+export const isFilterError = (e: unknown) => (e as Error)?.message?.includes('aren’t allowed on PYN') ?? false;
+
+// An error's message, plus a hint to check the connection unless the filter
+// refused it.
+export const withRetryHint = (e: unknown) =>
+  isFilterError(e) ? FILTER_MESSAGE : `${(e as Error).message}\n\nCheck your connection and try again.`;
+
+// Is this username, name or bio free of filtered words? (Asked before sign-up.)
+export async function textAllowed(text: string) {
+  return check(await supabase.rpc('is_text_allowed', { candidate: text })) as boolean;
+}
 
 export async function usernameAvailable(username: string) {
   return check(await supabase.rpc('username_available', { candidate: username.toLowerCase() })) as boolean;
@@ -177,7 +193,8 @@ function friendlyAuthError(message: string) {
   if (m.includes('invalid login')) return 'That email and password don’t match an account.';
   if (m.includes('email not confirmed')) return 'Confirm your email first: open the link we sent you, then log in.';
   if (m.includes('already registered')) return 'There’s already an account with that email. Try logging in.';
-  if (m.includes('database error saving new user')) return 'That username was just taken. Go back and pick another.';
+  if (m.includes('database error saving new user'))
+    return 'Couldn’t create the account: the username may have just been taken, or a word in your name or bio isn’t allowed. Go back and change it.';
   if (m.includes('token has expired') || m.includes('otp') || m.includes('invalid token'))
     return 'That code is wrong or has expired. Check the newest email, or send a new code.';
   if (m.includes('different from the old')) return 'Pick a password you haven’t used on this account.';
@@ -215,6 +232,7 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     messages,
     reactions,
     blocks,
+    settings,
   ] = await Promise.all([
     supabase.from('profiles').select('id, username, name, bio, avatar_url, interests').limit(2000),
     supabase
@@ -251,6 +269,8 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
     supabase.from('message_reactions').select('message_id, user_id, emoji').limit(20000),
     // Blocks you made and blocks against you (only those come back).
     supabase.from('blocks').select('blocker_id, blocked_id').limit(5000),
+    // Your push settings (only yours come back).
+    supabase.from('notification_settings').select('messages, activity, reminders, quiet_hours').maybeSingle(),
   ]);
   const profileRows = check(profiles) as ProfileRow[];
   const goalRows = check(goals) as GoalRow[];
@@ -350,6 +370,7 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
       })),
     blocked: blockRows.filter((b) => b.blocker_id === myId).map((b) => usernameOf[b.blocked_id]).filter(Boolean),
     blockedBy: blockRows.filter((b) => b.blocked_id === myId).map((b) => usernameOf[b.blocker_id]).filter(Boolean),
+    notificationSettings: toSettings(settings.data as SettingsRow | null),
     idOf,
   };
 }
@@ -692,4 +713,35 @@ export async function deleteMyAccount(myId: string) {
   }
   check(await supabase.rpc('delete_my_account'));
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+}
+
+// ─── Push notification settings ─────────────────────────────────────────────
+
+// What each person gets pushes for. The database checks these before
+// sending (see send_push in the push_notifications SQL file).
+export type NotificationSettings = {
+  messages: boolean; // new messages, reactions, being added to a group
+  activity: boolean; // encouragements, commits, tips, updates, replies, follows
+  reminders: boolean; // reminders to post an update, every 1 to 3 days
+  quietHours: boolean; // no activity pushes 10pm to 8am
+};
+type SettingsRow = { messages: boolean; activity: boolean; reminders: boolean; quiet_hours: boolean };
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  messages: true,
+  activity: true,
+  reminders: true,
+  quietHours: true,
+};
+
+const toSettings = (r: SettingsRow | null): NotificationSettings =>
+  r ? { messages: r.messages, activity: r.activity, reminders: r.reminders, quietHours: r.quiet_hours } : DEFAULT_NOTIFICATION_SETTINGS;
+
+export async function saveNotificationSettings(myId: string, s: NotificationSettings) {
+  check(
+    await supabase.from('notification_settings').upsert(
+      { user_id: myId, messages: s.messages, activity: s.activity, reminders: s.reminders, quiet_hours: s.quietHours },
+      { onConflict: 'user_id' }
+    )
+  );
 }

@@ -23,7 +23,11 @@ again: `git checkout 9e856fb` (and `git checkout app-prototype` to come back).
    `supabase/migrations/20261120000000_stage2_activity_and_messages.sql`, and
    `supabase/migrations/20261211000000_group_chats_and_reactions.sql`, and
    `supabase/migrations/20261212000000_message_notifications.sql`, and
-   `supabase/migrations/20261213000000_safety_blocks_reports_deletion.sql`.
+   `supabase/migrations/20261213000000_safety_blocks_reports_deletion.sql`,
+   `supabase/migrations/20261214000000_word_filter.sql`, and
+   `supabase/migrations/20261215000000_push_notifications.sql`. (The last one
+   turns on two Supabase extensions, pg_net and pg_cron. If it says one isn't
+   available, turn it on under **Database > Extensions** and run the file again.)
    (Run the files in that folder in order, oldest date first, each once.)
 3. Go to **Authentication > Sign In / Providers**, open **Email**, turn off
    **Confirm email**, and save. While we're testing, this lets new accounts log
@@ -191,3 +195,26 @@ Reports can only be read from the Supabase dashboard, not the app.
    ```
 
    Use `'dismissed'` instead of `'actioned'` when nothing needed removing.
+
+## The word filter
+
+The database refuses goals, tips, updates, replies, messages, group names and
+profiles that contain a listed word, and the app says "Some words in this
+aren't allowed on PYN." To change the list, open **Table Editor >
+blocked_terms**: add a row to block a word (lowercase letters and spaces),
+or delete one to allow it. No app update needed.
+
+## Push notifications
+
+The database sends them through Expo's push service when something lands in
+someone's Activity tab or they get a message, plus a reminder to post an
+update every 1 to 3 days (never more than one a day, only 9am to 8pm their
+time). Each person chooses what they get in **Settings > Notifications**.
+
+Pushes don't work in Expo Go; they need a real build of the app, so they're
+ready to test once the Apple developer account is approved:
+
+1. In the `app` folder, run `npx eas-cli@latest init` and log in with your
+   Expo account. It adds a project id to `app.json`; commit that change.
+2. Build with EAS (steps to come with the TestFlight setup). When PYN opens
+   in that build, it asks to send notifications and registers the phone.

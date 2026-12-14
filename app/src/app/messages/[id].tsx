@@ -7,6 +7,7 @@
 // under the message; tap one to add or take back that reaction.
 
 import React, { useEffect, useRef, useState } from 'react';
+import { withRetryHint } from '@/data/api';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -87,7 +88,7 @@ export default function Conversation() {
       await store.sendMessage(id, t);
       setText('');
     } catch (e) {
-      showError('Not sent', `${(e as Error).message}\n\nCheck your connection and try again.`);
+      showError('Not sent', withRetryHint(e));
     } finally {
       setSending(false);
     }

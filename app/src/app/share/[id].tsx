@@ -4,6 +4,7 @@
 //      AirDrop, other apps), with a ready-made message and link.
 
 import React, { useMemo, useState } from 'react';
+import { withRetryHint } from '@/data/api';
 import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -61,7 +62,7 @@ export default function ShareGoal() {
       await store.shareGoal(goal.id, note, picked, pickedGroups);
     } catch (e) {
       setSending(false);
-      notify('Not sent', `${(e as Error).message}\n\nCheck your connection and try again.`);
+      notify('Not sent', withRetryHint(e));
       return;
     }
     const names = [

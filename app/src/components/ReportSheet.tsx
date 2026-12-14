@@ -11,7 +11,7 @@ import React, { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '@/data/store';
-import type { ReportKind } from '@/data/api';
+import { withRetryHint, type ReportKind } from '@/data/api';
 import { Button, TextBox } from './ui';
 import { colors, space } from '@/theme';
 
@@ -75,7 +75,7 @@ function ReportSheet({ target, onClose }: { target: ReportTarget | null; onClose
       await store.report(target.kind, target.id, reason, details);
       setStep('done');
     } catch (e) {
-      setError(`${(e as Error).message}. Check your connection and try again.`);
+      setError(withRetryHint(e).replace(/\n+/g, ' '));
       setStep('form');
     }
   };

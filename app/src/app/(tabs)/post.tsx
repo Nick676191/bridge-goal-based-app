@@ -3,6 +3,7 @@
 // never blocks posting. Photos and a video are optional.
 
 import React, { useState } from 'react';
+import { withRetryHint } from '@/data/api';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -63,7 +64,7 @@ export default function Post() {
     try {
       id = (await store.publishGoal({ subject, body, categories, media })).id;
     } catch (e) {
-      showError('Your goal wasn’t posted', `${(e as Error).message}\n\nCheck your connection and try again.`);
+      showError('Your goal wasn’t posted', withRetryHint(e));
       setPosting(false);
       return;
     }

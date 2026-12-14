@@ -7,13 +7,14 @@
 // pull to refresh), and every change is sent to the database through the
 // async functions near the bottom (see api.ts). So are blocks and reports.
 //
-// On this phone only, for now: the notification settings (they take effect
-// once push notifications arrive).
+// Push notification settings are saved online too, so the database can
+// follow them when it sends.
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
 import { ActivityIndicator, Platform, Alert, View } from 'react-native';
 import * as api from './api';
 import { supabase } from '@/lib/supabase';
+import { unregisterForPush } from '@/lib/push';
 import { colors } from '@/theme';
 import {
   CATEGORIES,
@@ -29,10 +30,6 @@ import {
   type User,
 } from './types';
 
-type Settings = {
-  dailyReminderCap: boolean; // at most one reminder a day across all goals
-  quietHours: boolean; // no notifications 10pm to 7am
-};
 
 type State = {
   ready: boolean; // finished checking whether someone is already logged in
@@ -52,7 +49,7 @@ type State = {
   blockedBy: string[]; // people who blocked you: their content is hidden from you
   interests: Category[];
   customCategories: Category[]; // categories people created when posting
-  settings: Settings;
+  settings: api.NotificationSettings; // what you get push notifications for
 };
 
 type Action =
@@ -71,7 +68,7 @@ type Action =
   | { type: 'block'; username: string }
   | { type: 'unblock'; username: string }
   | { type: 'updateProfile'; name: string; bio: string }
-  | { type: 'setSetting'; key: keyof Settings; value: boolean }
+  | { type: 'setSetting'; key: keyof api.NotificationSettings; value: boolean }
   | { type: 'addCategory'; name: string }
   | { type: 'addReply'; reply: Reply }
   | { type: 'addMessages'; messages: Message[] }
@@ -102,7 +99,7 @@ const initialState: State = {
   blockedBy: [],
   interests: [],
   customCategories: [],
-  settings: { dailyReminderCap: true, quietHours: true },
+  settings: api.DEFAULT_NOTIFICATION_SETTINGS,
 };
 
 let counter = 100;
@@ -137,6 +134,7 @@ function reducer(state: State, action: Action): State {
         messages: snapshot.messages,
         blocked: snapshot.blocked,
         blockedBy: snapshot.blockedBy,
+        settings: snapshot.notificationSettings,
       };
     }
     case 'ready':
@@ -436,6 +434,7 @@ function useStoreValue() {
       },
 
       logOut: async () => {
+        await unregisterForPush(); // stop pushes to this phone first
         await api.logOut();
         dispatch({ type: 'signOut' });
       },
@@ -650,6 +649,18 @@ function useStoreValue() {
       leaveGroup: async (conversationId: string) => {
         await api.leaveGroup(myId, conversationId);
         dispatch({ type: 'removeConversation', id: conversationId });
+      },
+
+      // Turn one kind of push on or off. Changes right away; changes back if
+      // it can't be saved.
+      setNotificationSetting: async (key: keyof api.NotificationSettings, value: boolean) => {
+        dispatch({ type: 'setSetting', key, value });
+        try {
+          await api.saveNotificationSettings(myId, { ...state.settings, [key]: value });
+        } catch (e) {
+          dispatch({ type: 'setSetting', key, value: !value });
+          showError('Couldn’t save that setting', (e as Error).message);
+        }
       },
 
       // ─── Safety ───

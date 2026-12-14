@@ -1,11 +1,12 @@
 // The bottom tab bar: Home, Explore, Post, Activity (notifications), Profile.
 // If nobody is signed in, send them to the welcome screen first.
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Redirect, Tabs } from 'expo-router';
 import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useStore } from '@/data/store';
+import { registerForPush, setBadge, useOpenTappedPush } from '@/lib/push';
 import { colors } from '@/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -18,7 +19,24 @@ function icon(on: IconName, off: IconName) {
 
 export default function TabsLayout() {
   const store = useStore();
-  if (!store.state.signedIn) return <Redirect href="/welcome" />;
+  const { signedIn, me } = store.state;
+
+  // Once logged in: ask to send notifications (the first time only) and
+  // register this phone for the account.
+  useEffect(() => {
+    if (signedIn) registerForPush();
+  }, [signedIn, me]);
+
+  // Tapping a push opens the screen it's about.
+  useOpenTappedPush(signedIn);
+
+  // The number on the app icon: unread Activity plus unread chats.
+  const badge = store.unreadCount + store.unreadConversations;
+  useEffect(() => {
+    if (signedIn) setBadge(badge);
+  }, [signedIn, badge]);
+
+  if (!signedIn) return <Redirect href="/welcome" />;
 
   return (
     <Tabs

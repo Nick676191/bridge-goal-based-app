@@ -33,6 +33,12 @@
         {
           "photosPermission": "PYN uses your photo library so you can add photos and a video to your goals."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#4B9CD3"
+        }
       ]
     ],
     "scheme": "pyn",
