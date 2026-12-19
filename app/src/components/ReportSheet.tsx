@@ -213,3 +213,32 @@ export function showMoreMenu(title: string, noun: string, onReport: () => void, 
     { text: 'Cancel', style: 'cancel' as const },
   ]);
 }
+
+// The "..." menu on your own goal, tip, update or reply: Delete, then a
+// second "are you sure" step, since it can't be undone. In the web preview
+// the browser's own confirm box stands in for both.
+export function showOwnMenu(title: string, noun: string, onDelete: () => void) {
+  const question = `Delete this ${noun}?`;
+  const detail =
+    noun === 'goal'
+      ? 'Its tips, updates and replies go with it. This can’t be undone.'
+      : noun === 'reply'
+        ? 'This can’t be undone.'
+        : 'Replies to it go with it. This can’t be undone.';
+  if (Platform.OS === 'web') {
+    if (globalThis.confirm?.(`${question}\n${detail}`)) onDelete();
+    return;
+  }
+  Alert.alert(title, undefined, [
+    {
+      text: `Delete ${noun}`,
+      style: 'destructive',
+      onPress: () =>
+        Alert.alert(question, detail, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: onDelete },
+        ]),
+    },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}

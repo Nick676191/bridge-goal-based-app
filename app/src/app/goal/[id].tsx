@@ -15,7 +15,7 @@ import { showError, useStore } from '@/data/store';
 import { REPLY_MAX, type GoalStatus, type Reply, type Tip, type Update } from '@/data/types';
 import { EncourageButton } from '@/components/ActionBar';
 import { GoalCard } from '@/components/GoalCard';
-import { showMoreMenu, useReport } from '@/components/ReportSheet';
+import { showMoreMenu, showOwnMenu, useReport } from '@/components/ReportSheet';
 import { Avatar } from '@/components/Avatar';
 import { TabButton } from '@/components/ProfileView';
 import { Button, Chip, Divider, SetbackTag, TextBox } from '@/components/ui';
@@ -269,10 +269,21 @@ function ThreadItem({
   const isReply = kind === 'reply';
   const { openReport, reportSheet } = useReport();
   const report = () => openReport({ kind, id: item.id, author: item.author });
+  const isMine = item.author === me;
+  // Your own tip, update or reply: delete it (after a confirm).
+  const ownMenu = () =>
+    showOwnMenu('Your ' + kind, kind, async () => {
+      try {
+        await store.deletePost(kind, item.id);
+      } catch (e) {
+        showError(`Couldn’t delete the ${kind}`, (e as Error).message);
+      }
+    });
   return (
     <Pressable
-      // Press and hold someone else's tip, update or reply to report it.
-      onLongPress={item.author !== me ? report : undefined}
+      // Press and hold: report someone else's tip, update or reply, or
+      // delete your own.
+      onLongPress={isMine ? ownMenu : report}
       style={[styles.item, isReply && styles.replyItem, isSetback && styles.itemSetback]}
     >
       <Pressable onPress={() => router.push({ pathname: '/user/[username]', params: { username: item.author } })}>
@@ -299,24 +310,19 @@ function ThreadItem({
             disabled={item.author === me}
             onPress={() => store.toggleStar(kind, item.id)}
           />
-          {item.author !== me && (
-            <Pressable
-              onPress={() =>
-                showMoreMenu(
-                  author?.name ?? item.author,
-                  kind,
-                  report,
-                  () => store.block(item.author)
-                )
-              }
-              hitSlop={8}
-              style={{ marginLeft: 'auto' }}
-              accessibilityRole="button"
-              accessibilityLabel={`More options for this ${kind}`}
-            >
-              <Ionicons name="ellipsis-horizontal" size={16} color={colors.muted} />
-            </Pressable>
-          )}
+          <Pressable
+            onPress={() =>
+              isMine
+                ? ownMenu()
+                : showMoreMenu(author?.name ?? item.author, kind, report, () => store.block(item.author))
+            }
+            hitSlop={8}
+            style={{ marginLeft: 'auto' }}
+            accessibilityRole="button"
+            accessibilityLabel={`More options for this ${kind}`}
+          >
+            <Ionicons name="ellipsis-horizontal" size={16} color={colors.muted} />
+          </Pressable>
         </View>
       </View>
       {reportSheet}

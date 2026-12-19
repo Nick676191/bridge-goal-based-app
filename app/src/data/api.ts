@@ -475,6 +475,27 @@ export async function setGoalStatus(goalId: string, status: GoalStatus) {
   check(await supabase.from('goals').update({ status }).eq('id', goalId));
 }
 
+// Deletes one of your goals. The database removes its tips, updates,
+// replies, commits and encouragements with it, and refuses if it isn't
+// yours. Then its photos and videos are removed from storage (if that part
+// fails the goal is still gone, so it isn't treated as an error).
+export async function deleteGoal(myId: string, goalId: string, media: Media[]) {
+  const gone = check(await supabase.from('goals').delete().eq('id', goalId).select('id'));
+  if (!gone?.length) throw new Error('That goal couldn’t be deleted. It may already be gone.');
+  const paths = media
+    .map((m) => m.uri.split('/storage/v1/object/public/media/')[1]?.split('?')[0])
+    .filter((p): p is string => !!p && p.startsWith(`${myId}/`));
+  if (paths.length) await supabase.storage.from('media').remove(paths).catch(() => {});
+}
+
+// Deletes one of your tips, updates or replies (replies under a tip or
+// update go with it).
+export async function deletePost(kind: 'tip' | 'update' | 'reply', id: string) {
+  const table = kind === 'tip' ? 'tips' : kind === 'update' ? 'updates' : 'replies';
+  const gone = check(await supabase.from(table).delete().eq('id', id).select('id'));
+  if (!gone?.length) throw new Error(`That ${kind} couldn’t be deleted. It may already be gone.`);
+}
+
 // ─── Profile ────────────────────────────────────────────────────────────────
 
 export async function saveProfile(myId: string, name: string, bio: string) {

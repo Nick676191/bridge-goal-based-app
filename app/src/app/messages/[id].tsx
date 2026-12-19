@@ -255,7 +255,9 @@ function Bubble({ message, mine, onLongPress }: { message: Message; mine: boolea
 
   return (
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
-      {message.goalId && (
+      {/* A message with no text is a shared goal; if the goal was deleted
+          since, the database cleared its link, so say it's gone. */}
+      {(message.goalId || !message.text) && (
         <Pressable
           onPress={goal ? () => router.push({ pathname: '/goal/[id]', params: { id: goal.id } }) : undefined}
           onLongPress={onLongPress}

@@ -25,7 +25,8 @@ again: `git checkout 9e856fb` (and `git checkout app-prototype` to come back).
    `supabase/migrations/20261212000000_message_notifications.sql`, and
    `supabase/migrations/20261213000000_safety_blocks_reports_deletion.sql`,
    `supabase/migrations/20261214000000_word_filter.sql`, and
-   `supabase/migrations/20261215000000_push_notifications.sql`. (The last one
+   `supabase/migrations/20261215000000_push_notifications.sql`, and
+   `supabase/migrations/20261219000000_delete_posts.sql`. (The push file
    turns on two Supabase extensions, pg_net and pg_cron. If it says one isn't
    available, turn it on under **Database > Extensions** and run the file again.)
    (Run the files in that folder in order, oldest date first, each once.)

@@ -64,6 +64,7 @@ type Action =
   | { type: 'addUpdate'; update: Update }
   | { type: 'setStatus'; goalId: string; status: GoalStatus }
   | { type: 'removeGoal'; goalId: string }
+  | { type: 'removePost'; id: string }
   | { type: 'markAllRead' }
   | { type: 'block'; username: string }
   | { type: 'unblock'; username: string }
@@ -164,8 +165,30 @@ function reducer(state: State, action: Action): State {
       };
     case 'addGoal':
       return { ...state, goals: [action.goal, ...state.goals] };
-    case 'removeGoal':
-      return { ...state, goals: state.goals.filter((g) => g.id !== action.goalId) };
+    case 'removeGoal': {
+      // The goal and everything under it: tips, updates, their replies, and
+      // notifications about it. Messages that shared it stay ("deleted").
+      const id = action.goalId;
+      const under = new Set(
+        [...state.tips, ...state.updates].filter((x) => x.goalId === id).map((x) => x.id),
+      );
+      return {
+        ...state,
+        goals: state.goals.filter((g) => g.id !== id),
+        tips: state.tips.filter((t) => t.goalId !== id),
+        updates: state.updates.filter((u) => u.goalId !== id),
+        replies: state.replies.filter((r) => !under.has(r.parentId)),
+        notifications: state.notifications.filter((n) => n.goalId !== id),
+      };
+    }
+    case 'removePost':
+      // A tip or update takes its replies with it.
+      return {
+        ...state,
+        tips: state.tips.filter((t) => t.id !== action.id),
+        updates: state.updates.filter((u) => u.id !== action.id),
+        replies: state.replies.filter((r) => r.id !== action.id && r.parentId !== action.id),
+      };
     case 'addTip':
       return { ...state, tips: [...state.tips, action.tip] };
     case 'addUpdate':
@@ -517,6 +540,19 @@ function useStoreValue() {
       postReply: async (parentId: string, text: string) => {
         const kind = state.tips.some((t) => t.id === parentId) ? 'tip' : 'update';
         dispatch({ type: 'addReply', reply: await api.createReply(myId, me, kind, parentId, text) });
+      },
+
+      // Delete one of your own goals, or a tip, update or reply. Waits for
+      // the database, then removes it here. Throws if it didn't work.
+      deleteGoal: async (goalId: string) => {
+        const goal = state.goals.find((g) => g.id === goalId);
+        await api.deleteGoal(myId, goalId, goal?.media ?? []);
+        dispatch({ type: 'removeGoal', goalId });
+      },
+
+      deletePost: async (kind: 'tip' | 'update' | 'reply', id: string) => {
+        await api.deletePost(kind, id);
+        dispatch({ type: 'removePost', id });
       },
 
       markAllRead: async () => {

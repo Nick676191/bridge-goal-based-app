@@ -6,13 +6,13 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useStore } from '@/data/store';
+import { showError, useStore } from '@/data/store';
 import type { Goal } from '@/data/types';
 import { colors, fonts, space } from '@/theme';
 import { timeAgo } from '@/lib/format';
 import { Avatar } from './Avatar';
 import { ActionBar } from './ActionBar';
-import { showMoreMenu, useReport } from './ReportSheet';
+import { showMoreMenu, showOwnMenu, useReport } from './ReportSheet';
 import { MediaStrip } from './MediaStrip';
 import { SetbackTag, StatusTag } from './ui';
 
@@ -26,6 +26,16 @@ export function GoalCard({ goal, full = false }: { goal: Goal; full?: boolean })
   const committedNames = goal.committed.map((u) => store.user(u)?.name.split(' ')[0]).filter(Boolean) as string[];
 
   const { openReport, reportSheet } = useReport();
+
+  // Your own goal: delete it. On the goal's own page, go back afterwards.
+  const remove = async () => {
+    try {
+      await store.deleteGoal(goal.id);
+      if (full && router.canGoBack()) router.back();
+    } catch (e) {
+      showError('Couldn’t delete the goal', (e as Error).message);
+    }
+  };
 
   const open = (tab?: 'tips' | 'updates') =>
     router.push({
@@ -72,24 +82,25 @@ export function GoalCard({ goal, full = false }: { goal: Goal; full?: boolean })
         >
           <Ionicons name="paper-plane-outline" size={20} color={colors.navy} />
         </Pressable>
-        {/* "..." on other people's goals: report it, or block its author. */}
-        {goal.author !== me && (
-          <Pressable
-            onPress={() =>
-              showMoreMenu(
-                goal.subject,
-                'goal',
-                () => openReport({ kind: 'goal', id: goal.id, author: goal.author }),
-                () => store.block(goal.author)
-              )
-            }
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="More options for this goal"
-          >
-            <Ionicons name="ellipsis-horizontal" size={20} color={colors.navy} />
-          </Pressable>
-        )}
+        {/* "...": on other people's goals, report it or block its author;
+            on yours, delete it. */}
+        <Pressable
+          onPress={() =>
+            goal.author === me
+              ? showOwnMenu(goal.subject, 'goal', remove)
+              : showMoreMenu(
+                  goal.subject,
+                  'goal',
+                  () => openReport({ kind: 'goal', id: goal.id, author: goal.author }),
+                  () => store.block(goal.author)
+                )
+          }
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="More options for this goal"
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={colors.navy} />
+        </Pressable>
       </View>
 
       <Pressable
